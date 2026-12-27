@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>גזבר</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="config.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+<style>
+:root{--ink:#1d1b3a;--mute:#66648a;--bg:#f3f2fb;--card:#fff;--line:#e6e4f3;--brand:#5b5bd6;--brand2:#2bb8b0;--ok:#0f7a4d;--bad:#c2341f;--shadow:0 2px 6px rgba(45,40,110,.06),0 12px 28px rgba(45,40,110,.07)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);font-family:Heebo,Arial,sans-serif;font-size:15px;background:radial-gradient(900px 500px at 0 0,#e6fbf8,transparent),radial-gradient(900px 500px at 100% 0,#f1efff,transparent),#fafaff;background-attachment:fixed}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 16px;min-height:42px;transition:transform .15s,box-shadow .15s,background .15s}
+button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 14px rgba(45,40,110,.14)}
+button.p{background:linear-gradient(135deg,#5b6ee8,#8b6cf0);border:0;color:#fff;font-weight:700}
+button.ok{background:linear-gradient(135deg,#12875a,#128a84);border:0;color:#fff;font-weight:700}
+button.bad{color:var(--bad);border-color:#f2c3bb}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #a5a0ff;outline-offset:2px}
+input,select,textarea{border:1px solid #d6d3ec;border-radius:12px;padding:9px 12px;background:#fff;min-height:42px;max-width:100%}
+input[type=checkbox]{min-height:0;width:19px;height:19px;accent-color:var(--brand)}
+.shell{display:flex;min-height:100vh}
+nav{flex:0 0 216px;background:#fff;border-inline-end:1px solid var(--line);color:var(--ink);padding:22px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;overflow-y:auto}
+nav .t{font-size:22px;font-weight:700;padding:0 6px 18px;display:flex;gap:10px;align-items:center;color:#3f3aa8}
+nav button{background:none;border:0;color:#4b4978;text-align:right;display:flex;gap:10px;align-items:center}
+nav button:hover:not(:disabled){background:#f3f2ff;box-shadow:none}
+nav button.on{background:linear-gradient(135deg,#e8e7ff,#dcf7f4);color:#35309a;font-weight:700}
+nav svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav .who{margin-top:auto;font-size:13px;color:var(--mute);padding:0 10px}
+main{flex:1;min-width:0;padding:26px;display:flex;flex-direction:column;gap:18px}
+main.enter>*{animation:rise .35s ease both}
+main.enter>*:nth-child(2){animation-delay:.05s}main.enter>*:nth-child(3){animation-delay:.1s}main.enter>*:nth-child(n+4){animation-delay:.15s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 12px}
+a{color:var(--brand)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sp{flex:1}
+.hero{border-radius:22px;padding:22px 24px;color:#2b2873;background:linear-gradient(120deg,#e4e6ff,#f3e8ff 50%,#d6f6f1);box-shadow:var(--shadow)}
+.hero button{background:linear-gradient(135deg,#5b6ee8,#8b6cf0);border:0;color:#fff;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.kpi{border:0;border-top:5px solid;border-radius:18px;padding:16px 18px;text-align:right;box-shadow:var(--shadow)}
+.kpi small{display:block;font-size:14px}
+.kpi b{font-size:34px;display:block;line-height:1.25}
+.k1{background:#fff6e0;color:#8a5300;border-top-color:#f7b731}.k2{background:#e3f9ee;color:#0d6b45;border-top-color:#2ecc8f}
+.k3{background:#e8efff;color:#2c46b0;border-top-color:#6c8cff}.k4{background:#ffeaf4;color:#9c1f5f;border-top-color:#f06aa6}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;align-items:start}
+.card{background:var(--card);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
+.item{display:flex;gap:12px;align-items:center;width:100%;text-align:right;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 4px}
+.donut{width:150px;height:150px;border-radius:50%;flex:none;display:grid;place-items:center}
+.donut span{width:96px;height:96px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:700;text-align:center}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:7px}
+.wrap{overflow-x:auto;padding:8px}
+table{border-collapse:collapse;width:100%}
+th{text-align:right;font-weight:500;font-size:13px;color:var(--mute);padding:9px 10px;border-bottom:2px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.row{cursor:pointer;transition:background .15s}
+tr.row:hover{background:#f1efff}
+tr.sum td{font-weight:700;background:#f6f5fd}
+.num{white-space:nowrap;font-weight:700}
+.pill{display:inline-block;border-radius:20px;padding:3px 11px;font-size:13px;white-space:nowrap;background:#ebeaf4}
+.s1{background:#ffedc2;color:#7a4a00}.s2{background:#cdf3df;color:#0b5c39}.s3{background:#e6e5ef;color:#44425e}
+.s4{background:#dde6ff;color:#2438a8}.s5{background:#fde3de;color:#93240f;text-decoration:line-through}.s6{background:#fbdcef;color:#8d1457;font-weight:700}
+.over{color:var(--bad);font-weight:700}
+.warn{background:#fde9e4;color:#93240f;border-radius:12px;padding:11px 14px}
+.meter{height:11px;background:#ebeaf4;border-radius:8px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#0ea5a4,#4f46e5);animation:grow .7s ease}
+.meter i.over{background:linear-gradient(90deg,#f97316,#c2341f)}
+@keyframes grow{from{width:0}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:16px}
+.prj{display:flex;flex-direction:column;gap:9px;border-top:5px solid var(--brand2)}
+.prj.bad{border-top-color:var(--bad)}
+details.ms{position:relative}
+details.ms summary{list-style:none;cursor:pointer;border:1px solid #d6d3ec;background:#fff;border-radius:12px;padding:9px 14px;min-height:42px;user-select:none}
+details.ms summary::after{content:" \25BE"}
+details.ms[open] summary{border-color:var(--brand)}
+.pop{position:absolute;top:calc(100% + 6px);right:0;width:270px;max-height:320px;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 14px 40px rgba(30,25,90,.25);padding:10px;z-index:4;display:flex;flex-direction:column;gap:2px;animation:rise .18s ease}
+.opt{display:flex;gap:9px;align-items:center;padding:7px 6px;border-radius:8px;cursor:pointer}
+.opt:hover{background:#f1efff}
+.seg{display:inline-flex;background:#fff;border-radius:14px;padding:4px;box-shadow:var(--shadow);flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:36px;padding:6px 16px}
+.seg button.on{background:var(--brand);color:#fff;font-weight:700}
+.checks{max-height:320px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;padding:6px}
+.back{position:fixed;inset:0;background:rgba(25,20,70,.35);z-index:5;animation:fade .2s ease}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:min(480px,100%);background:#fff;box-shadow:0 0 50px rgba(30,25,90,.3);padding:22px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;z-index:6;border-radius:0 22px 22px 0}
+.drawer.in{animation:slide .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes slide{from{transform:translateX(-100%)}}
+@keyframes fade{from{opacity:0}}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+.form label>*{font-size:15px;color:var(--ink);width:100%}
+.form label.opt{flex-direction:row;font-size:15px;color:var(--ink)}
+.form label.opt>*{width:auto}.form label.opt>input{width:19px}.form label.opt>.sp{width:auto;flex:1}
+.form .w{grid-column:1/-1}
+dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0}
+dt{color:var(--mute)}dd{margin:0}
+#toast{position:fixed;bottom:18px;right:50%;transform:translateX(50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 20px;z-index:9;display:none}
+#busy{position:fixed;top:0;right:0;left:0;height:4px;background:linear-gradient(90deg,#0ea5a4,#7c3aed,#f59e0b,#0ea5a4);background-size:200% 100%;animation:run 1s linear infinite;z-index:10;display:none}
+@keyframes run{to{background-position:200% 0}}
+.login{max-width:340px;margin:12vh auto;display:flex;flex-direction:column;gap:12px}
+.printhead{display:none}
+@media (max-width:900px){
+ .shell{flex-direction:column}
+ nav{flex:none;height:auto;position:static;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}
+ nav .who{display:none}
+ nav .t{padding:0 8px;font-size:18px}
+ main{padding:14px}
+ .cols{grid-template-columns:1fr}
+ .hide-s{display:none}
+ button{min-height:48px}
+ .form{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{
+ .badge{background:none!important;padding:0}
+ nav,.noprint,.drawer,.back,#toast,#busy{display:none!important}
+ body{background:#fff;font-size:12px}
+ main{padding:0}
+ main>*{animation:none!important}
+ .card{padding:0;border-radius:0;box-shadow:none}
+ .wrap{overflow:visible}
+ .printhead{display:block}
+ thead{display:table-header-group}
+ tr{break-inside:avoid}
+ td,th{padding:5px 6px}
+ .pill{background:none!important;padding:0;color:#000}
+ @page{margin:12mm}
+}
+.logo{width:38px;height:38px;flex:none}
+.badge{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;background:#fdecd2;color:#8a4b00;white-space:nowrap}
+.badge.ex{background:#e2f4f2;color:#0b6660}.badge.red{background:#fbdada;color:#9b1c1c}
+button.clip{min-height:34px;padding:4px 8px}
+button.clip svg{width:18px;height:18px;fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linecap:round}
+.sug{border:1px solid var(--line);border-radius:12px;max-height:200px;overflow-y:auto;background:#fff}
+.sug button{display:block;width:100%;border:0;border-radius:0;text-align:right}
+.viewer{position:fixed;inset:0;z-index:8;background:rgba(30,28,70,.7);display:flex;flex-direction:column;padding:14px;gap:10px}
+.viewer .bar{background:#fff;border-radius:14px;padding:8px 14px}
+.viewer .doc{flex:1;overflow:auto;text-align:center}
+.viewer .doc>*{max-width:min(900px,100%);height:auto;background:#fff;margin:0 auto 10px;display:block;border-radius:6px}
+@media print{.viewer{display:none!important}}
+.bi{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;margin-inline-end:7px}
+nav button .bi{margin:0}
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<div id="app"></div>
+<div id="viewer"></div>
+<div id="toast" role="status"></div>
+<script>
+const APP_NAME='גזבר';
+const LOGO=`<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d6bf0"/><stop offset="1" stop-color="#2bb8b0"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#lg)"/><path d="M12 8h12l6 6v18H12z" fill="#fff"/><path d="M24 8v6h6" fill="#dcdcff"/><path d="M16 23l3.5 3.5L26 20" fill="none" stroke="#5b5bd6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SUP_TYPES=['עוסק מורשה','עוסק פטור','חברה / עמותה','אחר'];
+const ROLE={MGR:'מנהל על',BOOK:'הנהלת חשבונות',DEPT:'מנהל מחלקה'};
+const STATUSES=['בקשה','הערת מנהל','אושר','שולם','שולם וחסר חשבונית','נדחה'];
+const PILL={'בקשה':'s1','אושר':'s2','שולם':'s3','הערת מנהל':'s4','נדחה':'s5','שולם וחסר חשבונית':'s6'};
+const OPEN=['בקשה','הערת מנהל','אושר','שולם וחסר חשבונית'];
+const COLOR={'בקשה':'#f59e0b','הערת מנהל':'#4f6df5','אושר':'#10a36b','שולם':'#8b89ad','שולם וחסר חשבונית':'#d0338a','נדחה':'#d9482f'};
+let D=null, token=null, view='home', open=null, sel=new Set(), branchCache={}, lastView='', uq='';
+let F={status:[...OPEN],project:[],q:''};
+let R={project:[],status:[],from:'',to:'',dateField:'תאריך הפעילות',group:'פרוייקט'};
+try{token=localStorage.getItem('pay_token')}catch(e){}
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'₪'+Number(n||0).toLocaleString('he-IL',{maximumFractionDigits:2});
+const heDate=s=>s?String(s).split('-').reverse().join('/'):'';
+const staff=()=>D.me.role!==ROLE.DEPT;
+const mgr=()=>D.me.role===ROLE.MGR;
+const project=id=>D.projects.find(p=>p.ID===id)||{};
+const method=id=>(D.methods.find(m=>m.ID===id)||{})['אמצעי תשלום']||'';
+const bankName=id=>(D.banks.find(b=>String(b.ID)===String(id))||{}).name||'';
+const pill=s=>`<span class="pill ${PILL[s]||''}">${esc(s)}</span>`;
+const sum=a=>a.reduce((t,r)=>t+Number(r['סכום']||0),0);
+const opts=(list,val,label,cur,first)=>(first!=null?`<option value="">${esc(first)}</option>`:'')+
+  list.map(x=>`<option value="${esc(val(x))}" ${String(val(x))===String(cur)?'selected':''}>${esc(label(x))}</option>`).join('');
+const same=x=>x;
+
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4500)}
+const EXT=!!window.CONFIG; // אתר חיצוני, או מסך בתוך Apps Script
+function server(fn,args,ok,fail){
+  if(!EXT)return google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](...args);
+  fetch(window.CONFIG.API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args}),credentials:'omit'})
+    .then(r=>r.json()).then(j=>'e' in j?fail({message:j.e}):ok(j.v),()=>fail({message:'אין תקשורת עם השרת. בדקו את החיבור ואת הכתובת בקובץ config.js'}));
+}
+function run(fn,...args){
+  $('#busy').style.display='block';
+  return new Promise((res,rej)=>{
+    server(fn,args,
+v=>{$('#busy').style.display='none';res(v)},
+      e=>{
+        $('#busy').style.display='none';
+        const m=String(e.message||e).replace(/^Error:\s*/,'');
+        if(m==='AUTH'){token=null;D=null;login()}else toast(m);
+        rej(e);
+      });
+  });
+}
+const call=(action,p)=>run('api',token,action,p);
+async function act(action,p,msg){
+  if(act.busy)return; act.busy=true;
+  try{D=await call(action,p);if(msg)toast(msg);render();return true}
+  catch(e){return false}
+  finally{act.busy=false}
+}
+
+/* ---------- כניסה ---------- */
+function login(msg){
+  const text=msg||(EXT?'בחרו את חשבון Google שלכם.':'הכניסה היא עם חשבון Google, דרך קישור הכניסה שקיבלתם.');
+  $('#app').innerHTML=`<div class="login card"><div class="bar">${LOGO}<h1>${APP_NAME}</h1></div><div>דרישות תשלום</div><div id="lmsg">${esc(text)}</div><div id="gbtn"></div></div>`;
+  if(EXT)googleButton();
+}
+async function googleButton(){
+  try{
+    if(!(window.google&&window.google.accounts))await loadScript('https://accounts.google.com/gsi/client');
+  }catch(e){return toast('לא ניתן לטעון את כפתור ההתחברות של Google')}
+  google.accounts.id.initialize({client_id:window.CONFIG.CLIENT_ID,auto_select:false,callback:async r=>{
+    try{token=await run('googleLogin',r.credential)}catch(e){const m=$('#lmsg');if(m)m.textContent=String(e.message||e);return}
+    try{localStorage.setItem('pay_token',token)}catch(x){}
+    view='home';try{D=await call('load');render()}catch(e){}
+  }});
+  if($('#gbtn'))google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',width:290,locale:'he',text:'signin_with'});
+}
+async function load_(){try{D=await call('load');render()}catch(e){if(token&&!D)login('לא ניתן לטעון את הנתונים. נסו לרענן את הדף.')}}
+function start(){
+  document.title=APP_NAME+' - דרישות תשלום';
+  if(EXT)return token?load_():login();
+  google.script.url.getLocation(async loc=>{
+    const ticket=loc.parameter.t;
+    if(ticket){
+      try{token=await run('ticketLogin',ticket);try{localStorage.setItem('pay_token',token)}catch(x){}}
+      catch(e){if(!token)return login(String(e.message||e).replace(/^Error:\s*/,''))}
+    }
+    if(!token)return login();
+    load_();
+  });
+}
+
+/* ---------- אייקונים בלחצנים ---------- */
+const BI={plus:'M12 5v14M5 12h14',xls:'M6 3h9l4 4v14H6zM9 11l6 7M15 11l-6 7',print:'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
+ check:'M5 13l4 4L19 7',x:'M6 6l12 12M18 6L6 18',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',trash:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+ save:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',refresh:'M20 11a8 8 0 10-2 6M20 5v6h-6',logout:'M10 4H5v16h5M15 8l4 4-4 4M9 12h10',
+ eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6',down:'M12 4v11M7 11l5 5 5-5M5 20h14',
+ back:'M9 7L4 12l5 5M4 12h11a5 5 0 010 10',money:'M3 7h18v11H3zM12 10a2.500 2.500 0 100 5 2.500 2.500 0 000-5',doc:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
+ mail:'M3 6h18v12H3zM3 7l9 7 9-7',clear:'M4 5h16l-6 8v6l-4-2v-4z'};
+const BTN=[['+ ','plus'],['ייצוא לאקסל','xls'],['הדפסה','print'],['אישור','check'],['דחייה','x'],['החזרה','back'],['עריכה','edit'],['תגובה ותיקון','edit'],
+ ['מחיק','trash'],['שמיר','save'],['הגשת דרישה','check'],['ביטול','x'],['סגירה','x'],['רענון','refresh'],['יציאה','logout'],['צפייה','eye'],['הורדה','down'],
+ ['סומן כשולם','money'],['שולם, חסרה','money'],['החשבונית התקבלה','check'],['לתשלום','money'],['חסרות חשבוניות','doc'],['ניקוי','clear'],
+ ['שליחת תזכורת','mail'],['לכל ה','doc'],['הדרישות','doc'],['בחירת המוצגים','check']];
+function icons(){
+  document.querySelectorAll('button:not(.item):not(.kpi)').forEach(b=>{
+    if(b.querySelector('svg')||b.closest('.sug,.seg,nav [data-go]'))return;
+    const hit=BTN.find(x=>b.textContent.trim().startsWith(x[0].trim()));
+    if(!hit)return;
+    if(hit[1]==='plus'&&b.firstChild.nodeType===3)b.firstChild.textContent=b.firstChild.textContent.replace(/^\+\s*/,'');
+    b.insertAdjacentHTML('afterbegin',`<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="${BI[hit[1]]}"/></svg>`);
+  });
+}
+new MutationObserver(icons).observe(document.body,{childList:true,subtree:true});
+
+/* ---------- בחירה מרובה ---------- */
+function multi(key,title,items){
+  const cur=(key[0]==='F'?F:R)[key.slice(2)];
+  const label=!cur.length?title+': הכל':cur.length===1?(items.find(i=>i[0]===cur[0])||[,''])[1]:title+': '+cur.length+' נבחרו';
+  return `<details class="ms" data-ms="${key}"><summary>${esc(label)}</summary><div class="pop">
+   ${items.length>7?'<input data-find placeholder="חיפוש..." aria-label="חיפוש ברשימה">':''}
+   ${cur.length?`<button data-clear="${key}">ניקוי הבחירה</button>`:''}
+   ${items.map(i=>`<label class="opt"><input type="checkbox" data-mk="${key}" value="${esc(i[0])}" ${cur.includes(i[0])?'checked':''}> ${esc(i[1])}</label>`).join('')}</div></details>`;
+}
+const statusItems=()=>STATUSES.map(s=>[s,s]);
+const projectItems=()=>D.projects.map(p=>[p.ID,p['שם פרוייקט']]);
+
+/* ---------- שלד ---------- */
+const ICON={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',req:'<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>',
+ prj:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',rep:'<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>',
+ sup:'<path d="M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M9 20v-6h6v6"/>',
+ set:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"/>',
+ usr:'<path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8h5M19.500 5.500v5"/>'};
+function render(){
+  const tabs=[['home','ראשי'],['req','דרישות תשלום'],['prj','פרוייקטים ותקציב'],['rep','דוחות והדפסה']];
+  if(staff())tabs.push(['sup','ספקים'],['usr','משתמשים והרשאות']);
+  if(mgr())tabs.push(['set','הגדרות']);
+  sel=new Set([...sel].filter(id=>D.requests.some(r=>r.ID===id&&r['סטטוס']==='בקשה')));
+  const wasOpen=[...document.querySelectorAll('details.ms[open]')].map(x=>({k:x.dataset.ms,y:x.lastElementChild.scrollTop,q:(x.querySelector('[data-find]')||{}).value||''}));
+  const enter=lastView!==view; lastView=view;
+  const y=window.scrollY;
+  $('#app').innerHTML=`<div class="shell"><nav><div class="t">${LOGO}${APP_NAME}</div>
+   ${tabs.map(t=>`<button data-go="${t[0]}" class="${view===t[0]?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[t[0]]}</svg>${t[1]}</button>`).join('')}
+   <div class="who">${esc(D.me.name)}<br>${esc(D.me.role)}</div>
+   <button data-do="refresh">רענון</button><button data-do="logout">יציאה</button></nav>
+   <main class="${enter?'enter':''}">${({home:vHome,req:vReq,prj:vPrj,rep:vRep,usr:vUsr,sup:vSup,set:vSet})[view]()}</main></div><div id="drawer"></div>`;
+  wasOpen.forEach(o=>{const x=$(`details[data-ms="${o.k}"]`);if(!x)return;x.open=true;
+    const i=x.querySelector('[data-find]');if(i&&o.q){i.value=o.q;i.dispatchEvent(new Event('input',{bubbles:true}))}
+    x.lastElementChild.scrollTop=o.y});
+  window.scrollTo(0,enter?0:y);
+  if(open)drawer();
+}
+function panel(html){
+  const box=$('#drawer'), first=!box.firstChild;
+  box.innerHTML=`<div class="back" data-do="close"></div><div class="drawer ${first?'in':''}" role="dialog" aria-modal="true">${html}</div>`;
+}
+
+/* ---------- ראשי ---------- */
+const KPIS=[['בקשה','ממתינות לאישור','k1'],['אושר','אושרו, טרם שולמו','k2'],['הערת מנהל','ממתינות לתגובת מבקש','k3'],['שולם וחסר חשבונית','שולמו וחסרה חשבונית','k4']];
+function vHome(){
+  const todo=mgr()?['בקשה']:D.me.role===ROLE.BOOK?['אושר','שולם וחסר חשבונית']:['הערת מנהל','שולם וחסר חשבונית'];
+  const mine=D.requests.filter(r=>todo.includes(r['סטטוס']));
+  const active=D.projects.filter(p=>p['סטטוס']==='פעיל').map(p=>({p,b:budgetText(p)})).sort((a,b)=>b.b.pct-a.b.pct);
+  let at=0;const total=D.requests.length||1;
+  const parts=STATUSES.map(s=>({s,n:D.requests.filter(r=>r['סטטוס']===s).length})).filter(x=>x.n);
+  const ring=parts.map(x=>{const a=at;at+=x.n/total*360;return `${COLOR[x.s]} ${a}deg ${at}deg`}).join(',')||'#ebeaf4 0deg 360deg';
+  const missing=D.requests.filter(r=>r['סטטוס']==='שולם וחסר חשבונית');
+  return `<div class="hero bar"><div><h1>שלום, ${esc(D.me.name)}</h1><div>${mine.length?mine.length+' דרישות מחכות לטיפולך':'אין דרישות שמחכות לטיפולך'}</div></div><span class="sp"></span><button data-do="new">+ דרישה חדשה</button></div>
+  <div class="kpis">${KPIS.map(k=>{const a=D.requests.filter(r=>r['סטטוס']===k[0]);return `<button class="kpi ${k[2]}" data-kpi="${k[0]}"><small>${k[1]}</small><b>${a.length}</b>${money(sum(a))}</button>`}).join('')}</div>
+  <div class="cols">
+   <section class="card"><h2>לטיפולך</h2>${mine.slice(0,8).map(r=>`<button class="item" data-open="${esc(r.ID)}"><span class="sp"><b>${esc(r['תיאור ההוצאה'])}</b><br><small>${esc(project(r['פרוייקט'])['שם פרוייקט'])} · ${esc(r['שם ספק'])}</small></span><span class="num">${money(r['סכום'])}</span>${pill(r['סטטוס'])}</button>`).join('')||'<div>הכל מטופל.</div>'}
+    ${mine.length>8?`<button data-kpi="${todo[0]}">לכל הדרישות</button>`:''}
+    ${staff()&&missing.length?`<p><button data-do="remind">שליחת תזכורת בדואר על ${missing.length} חשבוניות חסרות</button></p>`:''}</section>
+   <section class="card"><h2>ניצול תקציב</h2>${active.slice(0,7).map(x=>`<button class="item" data-list="${esc(x.p.ID)}" style="display:block"><span class="bar"><span>${esc(x.p['שם פרוייקט'])}</span><span class="sp"></span><span class="${x.b.over?'over':''}">${x.b.text}</span></span>
+     <span class="meter" style="display:block"><i class="${x.b.over?'over':''}" style="width:${Math.min(100,x.b.pct)}%"></i></span></button>`).join('')||'<div>אין פרוייקטים פעילים</div>'}
+     ${active.length>7?'<button data-go="prj">לכל הפרוייקטים</button>':''}</section>
+   <section class="card"><h2>דרישות לפי סטטוס</h2><div class="bar" style="gap:24px"><div class="donut" style="background:conic-gradient(${ring})" aria-hidden="true"><span>${D.requests.length}<br>דרישות</span></div>
+     <div>${parts.map(x=>`<div><i class="dot" style="background:${COLOR[x.s]}"></i>${esc(x.s)}: <b>${x.n}</b></div>`).join('')}</div></div></section>
+  </div>`;
+}
+
+/* ---------- דרישות ---------- */
+const CLIP='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.500 8.500a5 5 0 01-7-7L13 4a3.500 3.500 0 015 5l-8.500 8.500a2 2 0 01-3-3L14 7"/></svg>';
+const supplier=id=>D.suppliers.find(x=>x.ID===id);
+function docBadge(r){
+  if(r['קובץ מצורף']||r['סטטוס']==='נדחה'||r['סטטוס']==='שולם')return '';
+  const x=supplier(r['ספק ID']), late=r.days>0?' · '+r.days+' ימים':'';
+  if(x&&x.type==='עוסק פטור')return `<span class="badge ex">עוסק פטור${r['סטטוס']==='שולם וחסר חשבונית'?' · חסרה קבלה'+late:''}</span>`;
+  return `<span class="badge ${r.days>=14?'red':''}">חסרה חשבונית מס${late}</span>`;
+}
+const docCell=r=>(r['קובץ מצורף']?`<button class="clip" data-view="${esc(r.ID)}" aria-label="צפייה במסמך" title="צפייה במסמך">${CLIP}</button> `:'')+docBadge(r);
+function budgetText(p){
+  if(p['ללא תקרת תקציב']===true)return {pct:0,text:'ללא תקרה'};
+  const b=Number(p['תקציב מקורי'])||0, pct=b?p.used/b*100:(p.used?101:0);
+  return {pct,over:pct>100,left:b-p.used,text:b?Math.round(pct)+'%':'ללא תקציב'};
+}
+function filtered(){
+  const q=F.q.trim();
+  return D.requests.filter(r=>(!F.status.length||F.status.includes(r['סטטוס']))&&(!F.project.length||F.project.includes(r['פרוייקט']))&&
+    (!q||[r['תיאור ההוצאה'],r['שם ספק'],r['סכום'],project(r['פרוייקט'])['שם פרוייקט']].join(' ').includes(q)))
+    .sort((a,b)=>String(b['נוצר בתאריך']).localeCompare(String(a['נוצר בתאריך'])));
+}
+function reqRows(){
+  return filtered().map(r=>{const p=project(r['פרוייקט']),b=budgetText(p);return `<tr class="row" data-open="${esc(r.ID)}">
+   ${mgr()?`<td>${r['סטטוס']==='בקשה'?`<input type="checkbox" data-sel="${esc(r.ID)}" aria-label="בחירה" ${sel.has(r.ID)?'checked':''}>`:''}</td>`:''}
+   <td class="hide-s">${heDate(r['תאריך הפעילות'])}</td><td>${esc(p['שם פרוייקט'])}</td>
+   <td><a href="#" data-open="${esc(r.ID)}">${esc(r['תיאור ההוצאה'])}</a></td><td class="hide-s">${esc(r['שם ספק'])}</td>
+   <td class="num">${money(r['סכום'])}</td><td>${pill(r['סטטוס'])}</td><td>${docCell(r)}</td><td class="hide-s ${b.over?'over':''}">${b.text}</td></tr>`}).join('')
+   ||'<tr><td colspan="9">אין דרישות להצגה</td></tr>';
+}
+function vReq(){
+  const is=a=>F.status.length===a.length&&a.every(s=>F.status.includes(s));
+  const over=D.projects.filter(p=>p['סטטוס']==='פעיל'&&budgetText(p).over);
+  const tab=(k,label,on)=>`<button data-quick="${k}" class="${on?'on':''}">${label}</button>`;
+  return `<div class="bar"><h1>דרישות תשלום</h1><span class="sp"></span><button class="p" data-do="new">+ דרישה חדשה</button></div>
+  ${over.length?`<div class="warn">פרוייקטים בחריגה מהתקציב: ${over.map(p=>esc(p['שם פרוייקט'])+' ('+money(-budgetText(p).left)+')').join(', ')}</div>`:''}
+  <div class="bar"><div class="seg">${tab('open','פתוחות',is(OPEN))}${tab('paid','שולמו',is(['שולם']))}${tab('all','הכל',!F.status.length)}</div>
+   <span class="sp"></span>${mgr()?`<button class="ok" data-do="bulk" ${sel.size?'':'disabled'}>אישור המסומנות (${sel.size})</button>`:''}</div>
+  <div class="bar" style="position:relative;z-index:3"><input id="q" placeholder="חיפוש ספק, תיאור, סכום" value="${esc(F.q)}">
+   ${multi('F.status','סטטוס',statusItems())}${multi('F.project','פרוייקט',projectItems())}</div>
+  <div class="card wrap"><table><thead><tr>${mgr()?'<th></th>':''}<th class="hide-s">תאריך</th><th>פרוייקט</th><th>תיאור</th><th class="hide-s">ספק</th><th>סכום</th><th>סטטוס</th><th>מסמך</th><th class="hide-s">ניצול תקציב</th></tr></thead>
+  <tbody id="rows">${reqRows()}</tbody></table></div>`;
+}
+
+/* ---------- חלון צד ---------- */
+function payDiff(r){
+  const x=staff()&&supplier(r['ספק ID']);
+  return x&&x.row&&r['איך לשלם?']==='העברה'&&x.row['מספר חשבון']&&['בנק','סניף','מספר חשבון'].some(k=>String(x.row[k])!==String(r[k]))
+    ?'<div class="warn">שימו לב: פרטי הבנק שונים מאלה שבכרטיס הספק.</div>':'';
+}
+function drawer(){
+  const box=$('#drawer'); if(!box)return;
+  if(open.form)return form(open.form);
+  const r=D.requests.find(x=>x.ID===open.id);
+  if(!r){open=null;box.innerHTML='';return}
+  const p=project(r['פרוייקט']),b=budgetText(p),s=r['סטטוס'];
+  const line=(k,v)=>v?`<dt>${k}</dt><dd>${esc(v)}</dd>`:'';
+  const methods=D.methods.filter(m=>m['סוג']===r['איך לשלם?']);
+  let actions='';
+  if(mgr()&&(s==='בקשה'||s==='הערת מנהל'))actions+=`<textarea id="note" rows="2" placeholder="הערת מנהל (חובה להחזרה)" aria-label="הערת מנהל"></textarea>
+    <button class="ok" data-st="אושר">אישור</button><div class="bar">${s==='בקשה'?'<button data-st="הערת מנהל">החזרה עם הערה</button>':''}<button class="bad" data-st="נדחה">דחייה</button></div>`;
+  if(mgr()&&(s==='אושר'||s==='נדחה'))actions+='<button data-st="בקשה">החזרה לטיפול</button>';
+  if(staff()&&s==='אושר')actions+=`<label>אמצעי תשלום <select id="method">${opts(methods,m=>m.ID,m=>m['אמצעי תשלום'],r['אמצעי תשלום'],'בחירה')}</select></label>
+    <div class="bar"><button class="ok" data-st="שולם">סומן כשולם</button><button data-st="שולם וחסר חשבונית">שולם, חסרה חשבונית</button></div>`;
+  if(staff()&&s==='שולם וחסר חשבונית')actions+='<button class="ok" data-st="שולם">החשבונית התקבלה</button>';
+  if(s==='בקשה'||s==='הערת מנהל')actions+=`<div class="bar"><button class="${s==='הערת מנהל'?'p':''}" data-do="edit">${s==='הערת מנהל'?'תגובה ותיקון':'עריכה'}</button>${s==='בקשה'?'<button class="bad" data-do="del">מחיקה</button>':''}</div>`;
+  if(s!=='נדחה'&&(staff()||s!=='שולם')&&!r['קובץ מצורף'])actions+='<label>צירוף חשבונית / קבלה <input type="file" id="late" accept="application/pdf,image/jpeg,image/png"></label>';
+  if(r.blocked&&staff()&&!r['אישור חריג'])actions=`<div class="warn"><b>התשלום חסום:</b> ${esc(r.blocked)}.</div>`+
+    (mgr()?'<textarea id="over" rows="2" placeholder="נימוק לאישור חריג (חובה לתשלום)" aria-label="נימוק לאישור חריג"></textarea>':'<div>נדרש אישור חריג של המנהל.</div>')+actions;
+  panel(`<div class="bar">${pill(s)}<span class="sp"></span><button data-do="close">סגירה</button></div>
+   <div>${esc(p['שם פרוייקט'])}</div><h1>${esc(r['תיאור ההוצאה'])}</h1><div style="font-size:30px;font-weight:700">${money(r['סכום'])}</div>
+   <div>${docBadge(r)}</div>${payDiff(r)}
+   ${p['ללא תקרת תקציב']===true?'':`<div class="${b.over?'warn':''}">ניצול תקציב הפרוייקט: ${b.text} · ${b.over?'חריגה של '+money(-b.left):'יתרה '+money(b.left)}</div>`}
+   <dl>${line('ספק',r['שם ספק'])}${line('תאריך הפעילות',heDate(r['תאריך הפעילות']))}${line('איך לשלם',r['איך לשלם?'])}${line('לפקודת',r['לפקודת'])}
+   ${line('בנק',bankName(r['בנק']))}${line('סניף',String(r['סניף']).split('-').pop())}${line('מספר חשבון',r['מספר חשבון'])}
+   ${line('חשבונית',r['יש חשבונית?']===true?'יש':'אין')}${line('אמצעי תשלום',method(r['אמצעי תשלום']))}${line('שולם בתאריך',heDate(r['שולם בתאריך']))}
+   ${line('הערת מנהל',r['הערת מנהל'])}${line('תגובת מבקש',r['תגובת מבקש'])}${line('אישור חריג',r['אישור חריג'])}</dl>
+   ${r['קובץ מצורף']?`<div class="bar"><button class="p" data-view="${esc(r.ID)}">צפייה במסמך</button>${staff()||s==='בקשה'||s==='הערת מנהל'?`<button class="bad" data-detach="${esc(r.ID)}">מחיקת המסמך</button>`:''}</div>`:''}${actions}`);
+}
+
+const readFile=f=>new Promise((res,rej)=>{
+  if(f.size>8*1048576){toast('הקובץ גדול מ-8MB');return rej()}
+  const fr=new FileReader();fr.onload=()=>res({type:f.type,data:fr.result.split(',')[1]});fr.onerror=rej;fr.readAsDataURL(f)});
+
+function form(src){
+  const r={...src};
+  const active=D.projects.filter(p=>p['סטטוס']==='פעיל');
+  const v=k=>esc(r[k]);
+  panel(`<div class="bar"><h1>${r.ID?'עריכת דרישה':'דרישה חדשה'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
+  ${r['סטטוס']==='הערת מנהל'?`<div class="warn">הערת המנהל: ${v('הערת מנהל')}</div>`:''}
+  <form id="rf" class="form">
+   <label class="w">פרוייקט<select name="פרוייקט" required>${opts(active,p=>p.ID,p=>p['שם פרוייקט'],r['פרוייקט'],'בחירה')}</select></label>
+   <div class="w" id="left"></div>
+   <label class="w">תיאור ההוצאה<input name="תיאור ההוצאה" required value="${v('תיאור ההוצאה')}"></label>
+   <label>סכום (₪)<input name="סכום" type="number" min="0.01" step="0.01" required value="${v('סכום')}"></label>
+   <label>תאריך הפעילות<input name="תאריך הפעילות" type="date" required value="${v('תאריך הפעילות')}"></label>
+   <label class="w">שם ספק<input name="שם ספק" required autocomplete="off" placeholder="הקלידו שם או מספר עוסק" value="${v('שם ספק')}"></label>
+   <div class="w" id="sup"></div>
+   <label>איך לשלם<select name="איך לשלם?" required>${opts(['העברה','שיק','מזומן'],same,same,r['איך לשלם?'],'בחירה')}</select></label>
+   <label class="pay">שם על השיק / בעל החשבון<input name="לפקודת" value="${v('לפקודת')}" placeholder="ברירת מחדל: שם הספק"></label>
+   <label class="tr">בנק<select name="בנק">${opts(D.banks,b=>b.ID,b=>b.ID+' - '+b.name,r['בנק'],'בחירה')}</select></label>
+   <label class="tr">סניף<select name="סניף"></select></label>
+   <label class="tr">מספר חשבון<input name="מספר חשבון" inputmode="numeric" pattern="[0-9]{4,10}" title="4 עד 10 ספרות" value="${v('מספר חשבון')}"></label>
+   <label class="w" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="יש חשבונית?" style="width:19px" ${r['יש חשבונית?']===true?'checked':''}> יש חשבונית</label>
+   <div class="w" id="blk"></div>
+   <label class="w">חשבונית / קבלה (PDF או תמונה)<input type="file" name="file" accept="application/pdf,image/jpeg,image/png"></label>
+   ${r['סטטוס']==='הערת מנהל'?`<label class="w">תגובתך למנהל (תחזיר את הדרישה לאישור)<textarea name="תגובת מבקש" rows="3">${v('תגובת מבקש')}</textarea></label>`:''}
+   <button class="p w">${r.ID?'שמירה':'הגשת דרישה'}</button>
+  </form>`);
+  const f=$('#rf'), el=n=>f.elements.namedItem(n);
+  const key=t=>String(t||'').toLowerCase().replace(/בע["'״׳]+מ/g,' ').replace(/["'״׳.,()\-_\/]/g,' ').replace(/\s+/g,' ').trim();
+  let chosen=supplier(r['ספק ID'])||null;
+  const pick=async(x,fill)=>{
+    chosen=x; el('שם ספק').value=x.name; supBox(); blockBox(); if(!fill)return;
+    const d=await call('supplierDetails',{ID:x.ID});
+    if(chosen!==x||!f.isConnected)return;
+    if(d['איך לשלם?'])el('איך לשלם?').value=d['איך לשלם?'];
+    el('לפקודת').value=d['לפקודת']||''; el('בנק').value=d['בנק']||''; el('מספר חשבון').value=d['מספר חשבון']||'';
+    r['סניף']=d['סניף']; sync(); loadBranches();
+  };
+  const supBox=(q)=>{
+    const box=$('#sup'); if(!box)return;
+    if(chosen){
+      const missing=!chosen.type;
+      box.innerHTML=`<div><span class="badge ex">ספק קיים</span> ${esc(chosen.num)} · ${esc(chosen.type||'סוג עוסק לא הוגדר')}</div>`+
+        (missing?`<label>סוג עוסק<select name="סוג עוסק" required>${opts(SUP_TYPES,same,same,'','בחירה')}</select></label>`:'')+
+        (chosen.type!=='עוסק פטור'&&!r.ID?'<div class="warn">לעוסק שאינו פטור יש לצרף חשבונית מס לפני התשלום.</div>':'');
+      return;
+    }
+    const k=key(el('שם ספק').value);
+    if(!k){box.innerHTML='';return}
+    const near=D.suppliers.filter(x=>key(x.name).includes(k)||x.num.includes(k)||k.split(' ').some(w=>w.length>2&&key(x.name).includes(w))).slice(0,6);
+    const oldNum=el('מספר עוסק')?el('מספר עוסק').value:'', oldType=el('סוג עוסק')?el('סוג עוסק').value:'';
+    box.innerHTML=(near.length?`<div>האם התכוונתם לאחד מאלה?</div><div class="sug">${near.map(x=>`<button type="button" data-sup="${esc(x.ID)}">${esc(x.name)} ${x.num?'· '+esc(x.num):''}</button>`).join('')}</div>`:'')+
+      `<div class="bar" style="margin-top:8px"><span class="badge">ספק חדש</span></div><div class="form"><label>מספר עוסק / ת.ז. (לא חובה)<input name="מספר עוסק" inputmode="numeric" pattern="[0-9]{5,9}" value="${esc(oldNum)}"></label>
+       <label>סוג עוסק<select name="סוג עוסק" required>${opts(SUP_TYPES,same,same,oldType,'בחירה')}</select></label></div>`;
+    box.querySelectorAll('[data-sup]').forEach(b=>b.onclick=()=>pick(supplier(b.dataset.sup),true));
+  };
+  const blockBox=()=>{
+    const why=!r.ID&&((chosen&&chosen.blocked)||project(el('פרוייקט').value).blocked)||'';
+    const box=$('#blk'); if(box.dataset.why===why)return; box.dataset.why=why;
+    box.innerHTML=why?`<div class="warn"><b>חסום:</b> ${esc(why)}. ${mgr()?'ניתן להמשיך באישור חריג.':'יש להשלים את המסמך החסר, או לפנות למנהל.'}</div>`+
+      (mgr()?'<textarea name="override" rows="2" required placeholder="נימוק לאישור חריג" aria-label="נימוק לאישור חריג" style="width:100%"></textarea>':''):'';
+    f.querySelector('button.p').disabled=!!why&&!mgr();
+  };
+  el('שם ספק').oninput=()=>{
+    const k=key(el('שם ספק').value), exact=D.suppliers.find(x=>key(x.name)===k||(x.num&&x.num===k));
+    if(exact){if(chosen!==exact){chosen=exact;supBox();blockBox()}}else{chosen=null;supBox();blockBox()}
+  };
+  el('שם ספק').onchange=()=>{if(chosen)pick(chosen,!el('מספר חשבון').value)};
+  const sync=()=>{
+    const how=el('איך לשלם?').value;
+    f.querySelectorAll('.tr').forEach(x=>{x.style.display=how==='העברה'?'':'none';x.lastElementChild.required=how==='העברה'});
+    f.querySelector('.pay').style.display=how==='מזומן'?'none':'';
+    const p=project(el('פרוייקט').value);
+    if(p.ID&&p['ללא תקרת תקציב']!==true){
+      const left=(Number(p['תקציב מקורי'])||0)-p.used+(r.ID&&r['פרוייקט']===p.ID?Number(r['סכום']):0);
+      const over=Number(el('סכום').value)>left;
+      $('#left').innerHTML=`<div class="${over?'warn':''}">יתרת תקציב: ${money(left)}${over?' — הסכום חורג מהיתרה':''}</div>`;
+    }else $('#left').innerHTML='';
+  };
+  const loadBranches=async()=>{
+    const bank=el('בנק').value, box=el('סניף');
+    if(!bank){box.innerHTML='<option value="">בחרו בנק</option>';return}
+    if(!branchCache[bank]){box.innerHTML='<option value="">טוען...</option>';branchCache[bank]=await call('branches',{bank})}
+    if(el('בנק').value===bank)box.innerHTML=opts(branchCache[bank],b=>b.ID,b=>b.name,r['סניף'],'בחירה');
+  };
+  f.oninput=()=>{sync();blockBox()}; el('בנק').onchange=loadBranches; sync(); loadBranches(); supBox(); blockBox();
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const out={ID:r.ID};
+    ['פרוייקט','תיאור ההוצאה','סכום','תאריך הפעילות','שם ספק','איך לשלם?','לפקודת','בנק','סניף','מספר חשבון','תגובת מבקש'].forEach(k=>{if(el(k))out[k]=el(k).value});
+    out['יש חשבונית?']=el('יש חשבונית?').checked;
+    ['מספר עוסק','סוג עוסק','override'].forEach(k=>{if(el(k))out[k]=el(k).value});
+    if(chosen)out['ספק ID']=chosen.ID;
+    if(el('file').files[0])out.file=await readFile(el('file').files[0]);
+    const btn=f.querySelector('button.p');btn.disabled=true;
+    const prev=open;open=null;
+    const exempt=(chosen&&chosen.type?chosen.type:out['סוג עוסק'])==='עוסק פטור';
+    const hasDoc=out.file||r['קובץ מצורף'];
+    const msg=hasDoc?'הדרישה נשמרה':exempt?'הדרישה נשמרה. עוסק פטור':'הדרישה נשמרה. שימו לב: חסרה חשבונית מס';
+    if(!await act('save',out,msg)){open=prev;btn.disabled=false}
+  };
+}
+
+/* ---------- פרוייקטים ---------- */
+function vPrj(){
+  const cards=[...D.projects].sort((a,b)=>(a['סטטוס']!=='פעיל')-(b['סטטוס']!=='פעיל')).map(p=>{
+    const b=budgetText(p), a=p['תאריך התחלה'], z=p['תאריך סיום'];
+    let time='';
+    if(a&&z&&p['סטטוס']==='פעיל'){
+      const t=Math.max(0,Math.min(100,(Date.now()-new Date(a))/(new Date(z)-new Date(a))*100||0));
+      time=`<div>עברו ${Math.round(t)}% מתקופת הפרוייקט (${heDate(a)} – ${heDate(z)})</div>${p['ללא תקרת תקציב']!==true&&b.pct>t&&t<100?'<div class="over">קצב הניצול מהיר מקצב הזמן</div>':''}`;
+    }
+    return `<div class="card prj ${b.over?'bad':''}"><div class="bar"><b>${esc(p['שם פרוייקט'])}</b><span class="sp"></span><span class="pill">${esc(p['סטטוס'])}</span></div>
+     <div>${p['ללא תקרת תקציב']===true?'ללא תקרת תקציב':'תקציב '+money(p['תקציב מקורי'])} · נוצל ${money(p.used)}</div>
+     ${p['ללא תקרת תקציב']===true?'':`<div class="meter"><i class="${b.over?'over':''}" style="width:${Math.min(100,b.pct)}%"></i></div>
+     <div class="${b.over?'over':''}">${b.over?'חריגה של '+money(-b.left):'יתרה '+money(b.left)} (${b.text})</div>`}
+     ${p.blocked?`<div class="warn">חסום לדרישות ולתשלומים: ${esc(p.blocked)}</div>`:''}
+     ${time}${p['הסבר']?`<div>${esc(p['הסבר'])}</div>`:''}
+     <div class="bar"><button data-list="${esc(p.ID)}">הדרישות</button>${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</div></div>`}).join('');
+  return `<div class="bar"><h1>פרוייקטים ותקציב</h1><span class="sp"></span>${staff()?'<button class="p" data-prj="">+ פרוייקט חדש</button>':''}</div>
+   <div class="grid">${cards||'<div>אין פרוייקטים</div>'}</div>`;
+}
+function projectForm(p){
+  const v=k=>esc(p[k]);
+  panel(`<div class="bar"><h1>${p.ID?'עריכת פרוייקט':'פרוייקט חדש'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
+  <form id="pf" class="form">
+   <label class="w">שם הפרוייקט<input name="שם פרוייקט" required value="${v('שם פרוייקט')}"></label>
+   <label class="w">אחראי<select name="אחראי" required>${opts(D.users,u=>u.email,u=>u.name+' ('+u.email+')',String(p['אחראי']||'').trim().toLowerCase(),'בחירה')}</select></label>
+   <label>תקציב (₪)<input name="תקציב מקורי" type="number" min="0" value="${v('תקציב מקורי')}"></label>
+   <label>סטטוס<select name="סטטוס">${opts(['פעיל','לא פעיל','לצפייה בלבד'],same,same,p['סטטוס']||'פעיל')}</select></label>
+   <label>תאריך התחלה<input name="תאריך התחלה" type="date" value="${v('תאריך התחלה')}"></label>
+   <label>תאריך סיום<input name="תאריך סיום" type="date" value="${v('תאריך סיום')}"></label>
+   <label class="w">חשבון ברירת מחדל<select name="שיוך ברירת מחדל">${opts(D.accounts,a=>a.ID,a=>a['חשבון'],p['שיוך ברירת מחדל'],'ללא')}</select></label>
+   <label class="w">הסבר<input name="הסבר" value="${v('הסבר')}"></label>
+   <label class="w" style="flex-direction:row;gap:8px"><input type="checkbox" name="ללא תקרת תקציב" style="width:19px" ${p['ללא תקרת תקציב']===true?'checked':''}> ללא תקרת תקציב</label>
+   <button class="p w">שמירה</button></form>`);
+  $('#pf').onsubmit=async e=>{e.preventDefault();const out={ID:p.ID};
+    [...e.target.elements].forEach(x=>{if(x.name)out[x.name]=x.type==='checkbox'?x.checked:x.value});
+    if(await act('project',out,'הפרוייקט נשמר'))$('#drawer').innerHTML=''};
+}
+
+/* ---------- דוחות ---------- */
+function reportRows(){
+  return D.requests.filter(r=>{const d=r[R.dateField]||'';
+    return (!R.project.length||R.project.includes(r['פרוייקט']))&&(!R.status.length||R.status.includes(r['סטטוס']))&&
+     (!R.from||(d&&d>=R.from))&&(!R.to||(d&&d<=R.to))}).sort((a,b)=>String(a[R.dateField]).localeCompare(String(b[R.dateField])));
+}
+const groupName=r=>R.group==='פרוייקט'?project(r['פרוייקט'])['שם פרוייקט']:R.group==='אמצעי תשלום'?(method(r['אמצעי תשלום'])||'לא נקבע'):r[R.group]||'ללא';
+const COLS=[['תאריך',r=>heDate(r[R.dateField])],['פרוייקט',r=>project(r['פרוייקט'])['שם פרוייקט']],['תיאור',r=>r['תיאור ההוצאה']],['ספק',r=>r['שם ספק']],
+ ['איך לשלם',r=>r['איך לשלם?']],['בנק',r=>r['בנק']],['סניף',r=>String(r['סניף']).split('-').pop()],['חשבון',r=>r['מספר חשבון']],['סטטוס',r=>r['סטטוס']],['סכום',r=>r['סכום']]];
+function vRep(){
+  const rows=reportRows(), groups={};
+  rows.forEach(r=>(groups[groupName(r)]=groups[groupName(r)]||[]).push(r));
+  const bank=staff();
+  const cols=COLS.filter(c=>bank||!['בנק','סניף','חשבון'].includes(c[0]));
+  const desc=[R.project.length?'פרוייקטים: '+R.project.map(id=>project(id)['שם פרוייקט']).join(', '):'כל הפרוייקטים',
+    R.status.length?'סטטוס: '+R.status.join(', '):'כל הסטטוסים',(R.from||R.to)?R.dateField+': '+(heDate(R.from)||'…')+' – '+(heDate(R.to)||'…'):''].filter(Boolean).join(' | ');
+  return `<div class="bar noprint"><h1>דוחות והדפסה</h1><span class="sp"></span>
+    <button data-preset="אושר">לתשלום</button><button data-preset="שולם וחסר חשבונית">חסרות חשבוניות</button><button data-preset="">ניקוי</button>
+    <button data-do="csv">ייצוא לאקסל</button><button class="p" data-do="print">הדפסה / PDF</button></div>
+  <div class="card noprint" style="display:flex;flex-direction:column;gap:12px;position:relative;z-index:3">
+    <div class="bar">${multi('R.project','פרוייקט',projectItems())}${multi('R.status','סטטוס',statusItems())}</div>
+    <div class="bar"><select data-rs="dateField" aria-label="סוג תאריך">${opts(['תאריך הפעילות','נוצר בתאריך','שולם בתאריך'],same,same,R.dateField)}</select>
+     מ- <input type="date" data-rs="from" value="${R.from}" aria-label="מתאריך"> עד <input type="date" data-rs="to" value="${R.to}" aria-label="עד תאריך">
+     קיבוץ לפי <select data-rs="group">${opts(['פרוייקט','סטטוס','שם ספק','אמצעי תשלום'],same,same,R.group)}</select></div></div>
+  <div class="printhead"><h1>דוח דרישות תשלום</h1><div>${esc(desc)} | הופק ${new Date().toLocaleDateString('he-IL')}</div></div>
+  <div class="card wrap"><table><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr></thead><tbody>
+  ${Object.keys(groups).sort().map(g=>`<tr class="sum"><td colspan="${cols.length-1}">${esc(g)} (${groups[g].length})</td><td class="num">${money(sum(groups[g]))}</td></tr>`+
+    groups[g].map(r=>`<tr>${cols.map(c=>`<td class="${c[0]==='סכום'?'num':''}">${c[0]==='סכום'?money(c[1](r)):esc(c[1](r))}</td>`).join('')}</tr>`).join('')).join('')}
+  <tr class="sum"><td colspan="${cols.length-1}">סה״כ (${rows.length})</td><td class="num">${money(sum(rows))}</td></tr></tbody></table></div>`;
+}
+function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function csv(){
+  const bank=staff(), cols=COLS.filter(c=>bank||!['בנק','סניף','חשבון'].includes(c[0]));
+  const q=v=>{let s=String(v==null?'':v);if(/^[=+\-@\t]/.test(s)&&isNaN(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const text=[cols.map(c=>q(c[0])).join(',')].concat(reportRows().map(r=>cols.map(c=>q(c[1](r))).join(','))).join('\r\n');
+  download('דוח דרישות.csv',new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));
+}
+
+/* ---------- משתמשים ---------- */
+const permsOf=email=>D.perms.filter(x=>String(x['משתמש']).trim().toLowerCase()===email).map(x=>x['פרוייקט']).filter(id=>project(id).ID);
+function userRows(){
+  return D.users.filter(u=>!uq||[u.name,u.email,u.role,...permsOf(u.email).map(id=>project(id)['שם פרוייקט'])].join(' ').includes(uq)).map(u=>{
+    const names=permsOf(u.email).map(id=>project(id)['שם פרוייקט']);
+    const list=u.role!==ROLE.DEPT?'<span class="pill s2">כל הפרוייקטים</span>':
+      names.slice(0,3).map(n=>`<span class="pill">${esc(n)}</span>`).join(' ')+(names.length>3?` <span class="pill s4" title="${esc(names.slice(3).join(', '))}">+${names.length-3}</span>`:'')||'ללא';
+    return `<tr class="row" data-user="${esc(u.email)}"><td><b>${esc(u.name)}</b></td><td dir="ltr" class="hide-s">${esc(u.email)}</td><td>${esc(u.role)}</td><td>${list}</td><td><button data-user="${esc(u.email)}">עריכה</button></td></tr>`}).join('')
+    ||'<tr><td colspan="5">לא נמצאו משתמשים</td></tr>';
+}
+function vUsr(){
+  return `<div class="bar"><h1>משתמשים והרשאות</h1><span class="sp"></span>${mgr()?'<button class="p" data-user="">+ משתמש חדש</button>':''}</div>
+  <div class="bar"><input id="uq" placeholder="חיפוש לפי שם, דואר או פרוייקט" value="${esc(uq)}" style="width:min(360px,100%)"></div>
+  <div class="card wrap"><table><thead><tr><th>שם</th><th class="hide-s">דואר</th><th>תפקיד</th><th>פרוייקטים מורשים</th><th></th></tr></thead><tbody id="urows">${userRows()}</tbody></table></div>`;
+}
+function userForm(email){
+  const u=D.users.find(x=>x.email===email)||{name:'',email:'',role:ROLE.DEPT};
+  const has=permsOf(u.email), off=mgr()?'':'disabled';
+  panel(`<div class="bar"><h1>${email?'עריכת משתמש':'משתמש חדש'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
+  <form id="uf" class="form">
+   <label class="w">שם<input name="name" required value="${esc(u.name)}" ${off}></label>
+   <label class="w">דואר (חשבון Google)<input name="email" type="email" dir="ltr" required value="${esc(u.email)}" ${off}></label>
+   <label class="w">תפקיד<select name="role" ${off}>${opts([ROLE.DEPT,ROLE.BOOK,ROLE.MGR],same,same,u.role)}</select></label>
+   <div class="w" id="perms"><b>פרוייקטים מורשים (<span id="pcount">${has.length}</span>)</b>
+     <div class="bar" style="margin:8px 0"><input id="pfind" placeholder="חיפוש פרוייקט" aria-label="חיפוש פרוייקט" class="sp"><button type="button" data-all="1">בחירת המוצגים</button><button type="button" data-all="0">ניקוי</button></div>
+     <div class="checks">${D.projects.map(p=>`<label class="opt"><input type="checkbox" name="prj" value="${esc(p.ID)}" ${has.includes(p.ID)?'checked':''}> <span class="sp">${esc(p['שם פרוייקט'])}</span><span class="pill">${esc(p['סטטוס'])}</span></label>`).join('')}</div></div>
+   <button class="p w">שמירה</button></form>
+   ${mgr()&&email&&email!==D.me.email?`<button class="bad" data-deluser="${esc(email)}">מחיקת המשתמש</button>`:''}`);
+  const f=$('#uf');
+  const sync=()=>{
+    $('#perms').style.display=f.elements.role.value===ROLE.DEPT?'':'none';
+    $('#pcount').textContent=f.querySelectorAll('[name=prj]:checked').length;
+  };
+  f.onchange=sync; sync();
+  $('#pfind').oninput=e=>f.querySelectorAll('.checks label').forEach(l=>l.style.display=l.textContent.includes(e.target.value.trim())?'':'none');
+  f.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{
+    f.querySelectorAll('.checks label').forEach(l=>{if(b.dataset.all==='0'||l.style.display!=='none')l.firstElementChild.checked=b.dataset.all==='1'});sync()});
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const projects=[...f.querySelectorAll('[name=prj]:checked')].map(x=>x.value), el=f.elements;
+    const dept=el.role.value===ROLE.DEPT;
+    const ok=mgr()?await act('user',{orig:email,name:el.name.value,email:el.email.value,role:el.role.value,projects:dept?projects:null},'המשתמש נשמר')
+      :await act('perms',{email,projects},'ההרשאות נשמרו');
+    if(ok)$('#drawer').innerHTML='';
+  };
+}
+
+/* ---------- ספקים ---------- */
+let sq='';
+function supRows(){
+  return D.suppliers.filter(x=>!sq||(x.name+' '+x.num).includes(sq)).sort((a,b)=>a.name.localeCompare(b.name,'he')).map(x=>`<tr class="row" data-supplier="${esc(x.ID)}">
+   <td><b>${esc(x.name)}</b></td><td>${esc(x.num)||'<span class="badge">חסר</span>'}</td><td>${esc(x.type)||'<span class="badge">לא הוגדר</span>'}</td>
+   <td class="hide-s">${esc(x.row['איך לשלם?'])}</td><td>${x.blocked?'<span class="badge red">חסום</span>':''}</td><td><button data-supplier="${esc(x.ID)}">עריכה</button></td></tr>`).join('')||'<tr><td colspan="6">אין ספקים</td></tr>';
+}
+function vSup(){
+  return `<div class="bar"><h1>ספקים</h1><span class="sp"></span><button class="p" data-supplier="">+ ספק חדש</button></div>
+  <div class="bar"><input id="sq" placeholder="חיפוש לפי שם או מספר" value="${esc(sq)}" style="width:min(360px,100%)"></div>
+  <div class="card wrap"><table><thead><tr><th>שם ספק</th><th>מספר עוסק</th><th>סוג</th><th class="hide-s">איך לשלם</th><th></th><th></th></tr></thead><tbody id="srows">${supRows()}</tbody></table></div>`;
+}
+function supplierForm(id){
+  const x=(supplier(id)||{}).row||{}, v=k=>esc(x[k]);
+  const inp=(k,extra='')=>`<label>${k}<input name="${k}" value="${v(k)}" ${extra}></label>`;
+  panel(`<div class="bar"><h1>${id?'כרטיס ספק':'ספק חדש'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
+  <form id="sf" class="form">
+   <label class="w">שם ספק<input name="שם ספק" required value="${v('שם ספק')}"></label>
+   ${inp('מספר עוסק','inputmode="numeric" pattern="[0-9]{5,9}"')}
+   <label>סוג עוסק<select name="סוג עוסק">${opts(SUP_TYPES,same,same,x['סוג עוסק'],'לא הוגדר')}</select></label>
+   ${inp('טלפון')}${inp('דואר','type="email" dir="ltr"')}
+   <label>איך לשלם<select name="איך לשלם?">${opts(['העברה','שיק','מזומן'],same,same,x['איך לשלם?'],'לא הוגדר')}</select></label>
+   ${inp('לפקודת')}
+   <label>בנק<select name="בנק">${opts(D.banks,b=>b.ID,b=>b.ID+' - '+b.name,x['בנק'],'ללא')}</select></label>
+   <label>סניף<select name="סניף"></select></label>
+   ${inp('מספר חשבון','inputmode="numeric" pattern="[0-9]{4,10}"')}
+   <button class="p w">שמירה</button></form>`);
+  const f=$('#sf'), el=n=>f.elements.namedItem(n);
+  const load=async()=>{
+    const bank=el('בנק').value, box=el('סניף');
+    if(!bank){box.innerHTML='';return}
+    if(!branchCache[bank])branchCache[bank]=await call('branches',{bank});
+    if(el('בנק').value===bank)box.innerHTML=opts(branchCache[bank],b=>b.ID,b=>b.name,x['סניף'],'בחירה');
+  };
+  el('בנק').onchange=load; load();
+  f.onsubmit=async e=>{e.preventDefault();const out={ID:id};
+    [...f.elements].forEach(i=>{if(i.name)out[i.name]=i.value});
+    if(await act('supplier',out,'הספק נשמר'))$('#drawer').innerHTML=''};
+}
+
+/* ---------- הגדרות ---------- */
+const SETS=[['remind','תזכורת ראשונה (ימים מהתשלום)'],['repeat','תזכורת חוזרת כל (ימים)'],['manager','התראה למנהל (אחרי ימים)'],['block','חסימה (אחרי ימים)']];
+function vSet(){
+  const all=D.settings.all, per=D.settings.byProject;
+  const num=(pid,k,val,ph)=>`<input type="number" min="1" data-k="${k}" value="${val===undefined?'':val}" placeholder="${ph===undefined?'':ph}" ${pid===''?'required':''} style="width:100%;min-width:74px">`;
+  const blk=(val,project)=>`<select data-k="blocking">${project?`<option value="">ברירת מחדל</option>`:''}<option value="כן" ${val===true?'selected':''}>פעילה</option><option value="לא" ${val===false?'selected':''}>כבויה</option></select>`;
+  return `<h1>הגדרות</h1><form id="setf" style="display:flex;flex-direction:column;gap:16px">
+  <section class="card"><h2>ברירת מחדל לכל הפרוייקטים</h2><div class="form" data-row="">
+    ${SETS.map(k=>`<label>${k[1]}${num('',k[0],all[k[0]])}</label>`).join('')}
+    <label>חסימת פרוייקט וספק${blk(all.blocking,false)}</label></div>
+    <p>חסימה מונעת דרישות ותשלומים נוספים לפרוייקט ולספק, עד להשלמת המסמך או אישור חריג של המנהל.</p></section>
+  <section class="card wrap"><h2>הגדרות שונות לפרוייקט</h2><div>שדה ריק מקבל את ברירת המחדל.</div>
+    <table><thead><tr><th>פרוייקט</th>${SETS.map(k=>`<th>${k[1]}</th>`).join('')}<th>חסימה</th></tr></thead><tbody>
+    ${D.projects.map(p=>{const o=per[p.ID]||{};return `<tr data-row="${esc(p.ID)}"><td>${esc(p['שם פרוייקט'])}</td>${SETS.map(k=>`<td>${num(p.ID,k[0],o[k[0]],all[k[0]])}</td>`).join('')}<td>${blk(o.blocking,true)}</td></tr>`}).join('')}
+    </tbody></table></section>
+  <div><button class="p">שמירת ההגדרות</button></div></form>`;
+}
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='setf')return; e.preventDefault();
+  const out={all:{},byProject:{}};
+  e.target.querySelectorAll('[data-row]').forEach(row=>{
+    const o={};
+    row.querySelectorAll('[data-k]').forEach(i=>{if(i.value!=='')o[i.dataset.k]=i.dataset.k==='blocking'?i.value==='כן':i.value});
+    if(row.dataset.row)out.byProject[row.dataset.row]=o;else out.all=o;
+  });
+  act('settings',out,'ההגדרות נשמרו');
+});
+
+/* ---------- צפייה במסמך ---------- */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const loadScript=src=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>{t.remove();rej()};document.head.appendChild(t)});
+let shown=null;
+function closeViewer(){shown=null;$('#viewer').innerHTML=''}
+async function view_(id){
+  const f=await call('file',{ID:id});
+  const bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));
+  shown=f;
+  $('#viewer').innerHTML=`<div class="viewer" role="dialog" aria-label="צפייה במסמך"><div class="bar"><b>${esc(f.name)}</b><span class="sp"></span><button data-v="save">הורדה</button><button data-v="close">סגירה</button></div><div class="doc">טוען...</div></div>`;
+  const box=$('#viewer .doc');
+  if(f.type.startsWith('image/')){box.innerHTML=`<img alt="המסמך המצורף" src="data:${esc(f.type)};base64,${f.data}">`;return}
+  try{
+    if(!window.pdfjsLib)await loadScript(PDFJS+'pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:bytes.slice(),isEvalSupported:false,disableFontFace:true,
+      cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',cMapPacked:true,
+      standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/'}).promise;
+    box.innerHTML='';
+    for(let n=1;n<=Math.min(pdf.numPages,20)&&shown===f;n++){
+      const page=await pdf.getPage(n), vp=page.getViewport({scale:1.6}), c=document.createElement('canvas');
+      c.width=vp.width;c.height=vp.height;box.appendChild(c);
+      await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    }
+  }catch(e){box.innerHTML='<div>לא ניתן להציג את המסמך כאן. אפשר להוריד אותו.</div>'}
+}
+document.addEventListener('click',e=>{
+  const v=e.target.closest('[data-v]'); if(!v)return;
+  if(v.dataset.v==='close')closeViewer();
+  else download(shown.name,new Blob([Uint8Array.from(atob(shown.data),c=>c.charCodeAt(0))],{type:shown.type}));
+});
+
+/* ---------- אירועים ---------- */
+document.addEventListener('click',async e=>{
+  document.querySelectorAll('details.ms[open]').forEach(x=>{if(e.target.isConnected&&!x.contains(e.target))x.open=false});
+  const t=e.target.closest('[data-go],[data-do],[data-open],[data-kpi],[data-st],[data-prj],[data-list],[data-preset],[data-deluser],[data-sel],[data-quick],[data-clear],[data-user],[data-view],[data-detach],[data-supplier]');
+  if(!t||!D)return;
+  const d=t.dataset;
+  if(d.sel!==undefined){t.checked?sel.add(d.sel):sel.delete(d.sel);const b=$('[data-do=bulk]');b.disabled=!sel.size;b.textContent=`אישור המסומנות (${sel.size})`;return}
+  if(t.tagName==='A')e.preventDefault();
+  if(d.view){view_(d.view);return}
+  if(d.detach){if(confirm('למחוק את המסמך המצורף?'))act('detach',{ID:d.detach},'המסמך נמחק');return}
+  if(d.supplier!==undefined){supplierForm(d.supplier);return}
+  if(d.go){view=d.go;open=null;render()}
+  else if(d.open){open={id:d.open};drawer()}
+  else if(d.kpi){F={status:[d.kpi],project:[],q:''};view='req';open=null;render()}
+  else if(d.quick){F.status=d.quick==='open'?[...OPEN]:d.quick==='paid'?['שולם']:[];render()}
+  else if(d.clear){(d.clear[0]==='F'?F:R)[d.clear.slice(2)]=[];render()}
+  else if(d.user!==undefined){userForm(d.user)}
+  else if(d.do==='remind'){if(confirm('לשלוח עכשיו תזכורת בדואר לאחראי הפרוייקטים?'))act('remind',{},'התזכורות נשלחו')}
+  else if(d.list){F={status:[],project:[d.list],q:''};view='req';render()}
+  else if(d.prj!==undefined){projectForm(d.prj?project(d.prj):{})}
+  else if(d.preset!==undefined){R.status=d.preset?[d.preset]:[];R.project=[];R.from=R.to='';render()}
+  else if(d.deluser){if(confirm('למחוק את המשתמש?'))act('user',{email:d.deluser,remove:true},'נמחק')}
+  else if(d.st){
+    const note=$('#note')?$('#note').value:'';
+    if(d.st==='הערת מנהל'&&!note.trim())return toast('יש לכתוב הערה');
+    if(d.st==='נדחה'&&!confirm('לדחות את הדרישה?'))return;
+    const m=$('#method')?$('#method').value:'';
+    if(d.st.startsWith('שולם')&&$('#method')&&!m)return toast('יש לבחור אמצעי תשלום');
+    const r=D.requests.find(x=>x.ID===open.id), override=$('#over')?$('#over').value.trim():'';
+    if(d.st.startsWith('שולם')&&r.blocked&&!r['אישור חריג']&&!override)return toast('התשלום חסום. נדרש אישור חריג עם נימוק');
+    if(d.st==='שולם'&&!r['קובץ מצורף']&&!confirm('אין מסמך מצורף במערכת. לסמן כשולם בלי לעקוב אחר המסמך?\nלמעקב ותזכורות בחרו "שולם, חסרה חשבונית".'))return;
+    act('status',{ids:[open.id],to:d.st,note,method:m,override},'הסטטוס עודכן');
+  }
+  else if(d.do==='close'){open=null;$('#drawer').innerHTML=''}
+  else if(d.do==='new'){open={form:{'פרוייקט':F.project.length===1?F.project[0]:'','תאריך הפעילות':new Date().toLocaleDateString('en-CA')}};drawer()}
+  else if(d.do==='edit'){open={form:D.requests.find(r=>r.ID===open.id)};drawer()}
+  else if(d.do==='del'){if(confirm('האם למחוק את הרשומה?')){const id=open.id;open=null;act('remove',{ID:id},'נמחקה')}}
+  else if(d.do==='bulk'){const a=D.requests.filter(r=>sel.has(r.ID));if(confirm(`לאשר ${a.length} דרישות בסך ${money(sum(a))}?`))act('status',{ids:a.map(r=>r.ID),to:'אושר'},'הדרישות אושרו')}
+  else if(d.do==='print')window.print();
+  else if(d.do==='csv')csv();
+  else if(d.do==='refresh'){D=await call('load');render();toast('עודכן')}
+  else if(d.do==='logout'){await call('logout');try{localStorage.removeItem('pay_token')}catch(x){}token=null;D=null;if(EXT&&window.google&&window.google.accounts)google.accounts.id.disableAutoSelect();login()}
+});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='q'){F.q=t.value;$('#rows').innerHTML=reqRows()}
+  else if(t.id==='sq'){sq=t.value.trim();$('#srows').innerHTML=supRows()}
+  else if(t.id==='uq'){uq=t.value.trim();$('#urows').innerHTML=userRows()}
+  else if(t.dataset.find!==undefined)t.parentElement.querySelectorAll('.opt').forEach(l=>l.style.display=l.textContent.includes(t.value.trim())?'':'none');
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&D){if(shown)return closeViewer();document.querySelectorAll('details.ms[open]').forEach(x=>x.open=false);if($('#drawer').firstChild){open=null;$('#drawer').innerHTML=''}}});
+document.addEventListener('change',async e=>{
+  const t=e.target,d=t.dataset;
+  if(d.mk){const o=d.mk[0]==='F'?F:R,k=d.mk.slice(2);o[k]=t.checked?o[k].concat(t.value):o[k].filter(x=>x!==t.value);render()}
+  else if(d.rs){R[d.rs]=t.value;render()}
+  else if(t.id==='late'&&t.files[0]){act('attach',{ID:open.id,file:await readFile(t.files[0])},'הקובץ צורף')}
+});
+start();
+</script>
+</body>
+</html>
