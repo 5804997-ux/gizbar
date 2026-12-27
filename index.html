@@ -77,7 +77,7 @@ details.ms{position:relative}
 details.ms summary{list-style:none;cursor:pointer;border:1px solid #d6d3ec;background:#fff;border-radius:12px;padding:9px 14px;min-height:42px;user-select:none}
 details.ms summary::after{content:" \25BE"}
 details.ms[open] summary{border-color:var(--brand)}
-.pop{position:absolute;top:calc(100% + 6px);right:0;width:270px;max-height:320px;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 14px 40px rgba(30,25,90,.25);padding:10px;z-index:4;display:flex;flex-direction:column;gap:2px;animation:rise .18s ease}
+.pop{position:absolute;top:calc(100% + 6px);right:0;width:270px;max-height:320px;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 14px 40px rgba(30,25,90,.25);padding:10px;z-index:4;display:flex;flex-direction:column;gap:2px}
 .opt{display:flex;gap:9px;align-items:center;padding:7px 6px;border-radius:8px;cursor:pointer}
 .opt:hover{background:#f1efff}
 .seg{display:inline-flex;background:#fff;border-radius:14px;padding:4px;box-shadow:var(--shadow);flex-wrap:wrap}
@@ -261,9 +261,18 @@ function icons(){
 }
 new MutationObserver(icons).observe(document.body,{childList:true,subtree:true});
 
+const pref=(k,def)=>{try{const v=localStorage.getItem('pay_'+k+':'+(D?D.me.email:''));return v?JSON.parse(v):def}catch(x){return def}};
+const savePref=(k,v)=>{try{localStorage.setItem('pay_'+k+':'+D.me.email,JSON.stringify(v))}catch(x){}};
+let P={status:['פעיל'],owner:[],q:'',over:false};
+const store=key=>({F:F,R:R,P:P})[key[0]];
+function toCSV(name,header,rows){
+  const q=v=>{let t=String(v==null?'':v);if(/^[=+\-@\t]/.test(t)&&isNaN(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+  download(name,new Blob(['\ufeff'+[header,...rows].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+}
+
 /* ---------- בחירה מרובה ---------- */
 function multi(key,title,items){
-  const cur=(key[0]==='F'?F:R)[key.slice(2)];
+  const cur=store(key)[key.slice(2)];
   const label=!cur.length?title+': הכל':cur.length===1?(items.find(i=>i[0]===cur[0])||[,''])[1]:title+': '+cur.length+' נבחרו';
   return `<details class="ms" data-ms="${key}"><summary>${esc(label)}</summary><div class="pop">
    ${items.length>7?'<input data-find placeholder="חיפוש..." aria-label="חיפוש ברשימה">':''}
@@ -512,23 +521,62 @@ function form(src){
 }
 
 /* ---------- פרוייקטים ---------- */
+const ownerEmail=p=>String(p['אחראי']||'').trim().toLowerCase();
+const ownerName=p=>(((D.users||[]).find(u=>u.email===ownerEmail(p))||{}).name)||ownerEmail(p);
+function prjSet(p){return Object.assign({},D.settings.all,D.settings.byProject[p.ID])}
+function prjSetText(p){
+  const c=prjSet(p);
+  return `תזכורת אחרי ${c.remind} ימים, כל ${c.repeat} · למנהל אחרי ${c.manager} · חסימה ${c.blocking?'אחרי '+c.block+' ימים':'כבויה'}`;
+}
+const customBadge=p=>D.settings.byProject[p.ID]&&Object.keys(D.settings.byProject[p.ID]).length?' <span class="badge">מותאם</span>':'';
+function prjList(){
+  const q=P.q.trim();
+  return D.projects.filter(p=>(!P.status.length||P.status.includes(p['סטטוס']))&&(!P.owner.length||P.owner.includes(ownerEmail(p)))&&
+    (!P.over||budgetText(p).over)&&(!q||String(p['שם פרוייקט']+' '+(p['הסבר']||'')).includes(q)))
+    .sort((a,b)=>String(a['שם פרוייקט']).localeCompare(String(b['שם פרוייקט']),'he'));
+}
+function prjCard(p){
+  const b=budgetText(p), a=p['תאריך התחלה'], z=p['תאריך סיום'], free=p['ללא תקרת תקציב']===true;
+  let time='';
+  if(a&&z&&p['סטטוס']==='פעיל'){
+    const t=Math.max(0,Math.min(100,(Date.now()-new Date(a))/(new Date(z)-new Date(a))*100||0));
+    time=`<div>עברו ${Math.round(t)}% מתקופת הפרוייקט (${heDate(a)} – ${heDate(z)})</div>${!free&&b.pct>t&&t<100?'<div class="over">קצב הניצול מהיר מקצב הזמן</div>':''}`;
+  }
+  return `<div class="card prj ${b.over?'bad':''}"><div class="bar"><b>${esc(p['שם פרוייקט'])}</b><span class="sp"></span><span class="pill">${esc(p['סטטוס'])}</span></div>
+   <div>${free?'ללא תקרת תקציב':'תקציב '+money(p['תקציב מקורי'])} · נוצל ${money(p.used)}</div>
+   ${free?'':`<div class="meter"><i class="${b.over?'over':''}" style="width:${Math.min(100,b.pct)}%"></i></div>
+   <div class="${b.over?'over':''}">${b.over?'חריגה של '+money(-b.left):'יתרה '+money(b.left)} (${b.text})</div>`}
+   ${p.blocked?`<div class="warn">חסום לדרישות ולתשלומים: ${esc(p.blocked)}</div>`:''}
+   ${time}${p['הסבר']?`<div>${esc(p['הסבר'])}</div>`:''}
+   ${staff()?`<small style="color:var(--mute)">${prjSetText(p)}${customBadge(p)}</small>`:''}
+   <div class="bar"><button data-list="${esc(p.ID)}">הדרישות</button>${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</div></div>`;
+}
+function prjBody(){
+  const list=prjList();
+  if(!list.length)return '<div class="card">אין פרוייקטים בחתך שנבחר</div>';
+  if(pref('prjview','cards')==='cards')return `<div class="grid">${list.map(prjCard).join('')}</div>`;
+  const capped=list.filter(p=>p['ללא תקרת תקציב']!==true);
+  return `<div class="card wrap"><table><thead><tr><th>פרוייקט</th>${staff()?'<th class="hide-s">אחראי</th>':''}<th>סטטוס</th><th>תקציב</th><th>נוצל</th><th>יתרה</th><th>ניצול</th>${staff()?'<th class="hide-s">תזכורות</th>':''}<th></th></tr></thead><tbody>
+  ${list.map(p=>{const b=budgetText(p),free=p['ללא תקרת תקציב']===true;return `<tr><td><b>${esc(p['שם פרוייקט'])}</b></td>${staff()?`<td class="hide-s">${esc(ownerName(p))}</td>`:''}<td><span class="pill">${esc(p['סטטוס'])}</span></td>
+   <td class="num">${free?'ללא תקרה':money(p['תקציב מקורי'])}</td><td class="num">${money(p.used)}</td><td class="num ${b.over?'over':''}">${free?'':money(b.left)}</td><td class="${b.over?'over':''}">${free?'':b.text}</td>
+   ${staff()?`<td class="hide-s"><small>${prjSetText(p)}${customBadge(p)}</small></td>`:''}<td style="white-space:nowrap"><button data-list="${esc(p.ID)}">הדרישות</button> ${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</td></tr>`}).join('')}
+  <tr class="sum"><td>סה״כ (${list.length})</td>${staff()?'<td class="hide-s"></td>':''}<td></td><td>${money(capped.reduce((n,p)=>n+(Number(p['תקציב מקורי'])||0),0))}</td><td>${money(list.reduce((n,p)=>n+p.used,0))}</td><td>${money(capped.reduce((n,p)=>n+budgetText(p).left,0))}</td><td></td>${staff()?'<td class="hide-s"></td>':''}<td></td></tr></tbody></table></div>`;
+}
 function vPrj(){
-  const cards=[...D.projects].sort((a,b)=>(a['סטטוס']!=='פעיל')-(b['סטטוס']!=='פעיל')).map(p=>{
-    const b=budgetText(p), a=p['תאריך התחלה'], z=p['תאריך סיום'];
-    let time='';
-    if(a&&z&&p['סטטוס']==='פעיל'){
-      const t=Math.max(0,Math.min(100,(Date.now()-new Date(a))/(new Date(z)-new Date(a))*100||0));
-      time=`<div>עברו ${Math.round(t)}% מתקופת הפרוייקט (${heDate(a)} – ${heDate(z)})</div>${p['ללא תקרת תקציב']!==true&&b.pct>t&&t<100?'<div class="over">קצב הניצול מהיר מקצב הזמן</div>':''}`;
-    }
-    return `<div class="card prj ${b.over?'bad':''}"><div class="bar"><b>${esc(p['שם פרוייקט'])}</b><span class="sp"></span><span class="pill">${esc(p['סטטוס'])}</span></div>
-     <div>${p['ללא תקרת תקציב']===true?'ללא תקרת תקציב':'תקציב '+money(p['תקציב מקורי'])} · נוצל ${money(p.used)}</div>
-     ${p['ללא תקרת תקציב']===true?'':`<div class="meter"><i class="${b.over?'over':''}" style="width:${Math.min(100,b.pct)}%"></i></div>
-     <div class="${b.over?'over':''}">${b.over?'חריגה של '+money(-b.left):'יתרה '+money(b.left)} (${b.text})</div>`}
-     ${p.blocked?`<div class="warn">חסום לדרישות ולתשלומים: ${esc(p.blocked)}</div>`:''}
-     ${time}${p['הסבר']?`<div>${esc(p['הסבר'])}</div>`:''}
-     <div class="bar"><button data-list="${esc(p.ID)}">הדרישות</button>${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</div></div>`}).join('');
-  return `<div class="bar"><h1>פרוייקטים ותקציב</h1><span class="sp"></span>${staff()?'<button class="p" data-prj="">+ פרוייקט חדש</button>':''}</div>
-   <div class="grid">${cards||'<div>אין פרוייקטים</div>'}</div>`;
+  const mode=pref('prjview','cards');
+  const statuses=[...new Set(['פעיל','לא פעיל','לצפייה בלבד',...D.projects.map(p=>p['סטטוס'])])].filter(Boolean);
+  const owners=[...new Map(D.projects.map(p=>[ownerEmail(p),ownerName(p)])).entries()].filter(o=>o[0]);
+  return `<div class="bar"><h1>פרוייקטים ותקציב</h1><span class="sp"></span><button data-do="prjcsv">ייצוא לאקסל</button>${staff()?'<button class="p" data-prj="">+ פרוייקט חדש</button>':''}</div>
+  <div class="bar" style="position:relative;z-index:3"><div class="seg"><button data-pv="cards" class="${mode==='cards'?'on':''}">כרטיסים</button><button data-pv="list" class="${mode==='list'?'on':''}">רשימה</button></div>
+   <input id="pq" placeholder="חיפוש פרוייקט" value="${esc(P.q)}">${multi('P.status','סטטוס',statuses.map(x=>[x,x]))}${staff()&&owners.length>1?multi('P.owner','אחראי',owners):''}
+   <label class="opt"><input type="checkbox" id="pover" ${P.over?'checked':''}> בחריגה בלבד</label></div>
+  <div id="pbody">${prjBody()}</div>`;
+}
+function prjCSV(){
+  const st=staff();
+  toCSV('פרוייקטים.csv',['פרוייקט',...(st?['אחראי']:[]),'סטטוס','תקציב','נוצל','יתרה','ניצול %','תאריך התחלה','תאריך סיום'],
+    prjList().map(p=>{const b=budgetText(p),free=p['ללא תקרת תקציב']===true;return [p['שם פרוייקט'],...(st?[ownerName(p)]:[]),p['סטטוס'],
+      free?'ללא תקרה':Number(p['תקציב מקורי'])||0,p.used,free?'':b.left,free?'':Math.round(b.pct),heDate(p['תאריך התחלה']),heDate(p['תאריך סיום'])]}));
 }
 function projectForm(p){
   const v=k=>esc(p[k]);
@@ -543,10 +591,22 @@ function projectForm(p){
    <label class="w">חשבון ברירת מחדל<select name="שיוך ברירת מחדל">${opts(D.accounts,a=>a.ID,a=>a['חשבון'],p['שיוך ברירת מחדל'],'ללא')}</select></label>
    <label class="w">הסבר<input name="הסבר" value="${v('הסבר')}"></label>
    <label class="w" style="flex-direction:row;gap:8px"><input type="checkbox" name="ללא תקרת תקציב" style="width:19px" ${p['ללא תקרת תקציב']===true?'checked':''}> ללא תקרת תקציב</label>
+   ${mgr()?(()=>{const o=D.settings.byProject[p.ID]||{},all=D.settings.all;return `<fieldset class="w" style="border:1px solid var(--line);border-radius:12px;padding:12px"><legend>תזכורות וחסימה לפרוייקט זה</legend>
+     <div class="form">${SETS.map(k=>`<label>${k[1]}<input type="number" min="1" data-k="${k[0]}" value="${o[k[0]]===undefined?'':o[k[0]]}" placeholder="ברירת מחדל: ${all[k[0]]}"></label>`).join('')}
+     <label>חסימה<select data-k="blocking"><option value="">ברירת מחדל (${all.blocking?'פעילה':'כבויה'})</option><option value="כן" ${o.blocking===true?'selected':''}>פעילה</option><option value="לא" ${o.blocking===false?'selected':''}>כבויה</option></select></label></div>
+     <small style="color:var(--mute)">שדה ריק מקבל את ברירת המחדל.</small></fieldset>`})():''}
    <button class="p w">שמירה</button></form>`);
   $('#pf').onsubmit=async e=>{e.preventDefault();const out={ID:p.ID};
     [...e.target.elements].forEach(x=>{if(x.name)out[x.name]=x.type==='checkbox'?x.checked:x.value});
-    if(await act('project',out,'הפרוייקט נשמר'))$('#drawer').innerHTML=''};
+    const set={};
+    e.target.querySelectorAll('[data-k]').forEach(i=>{if(i.value!=='')set[i.dataset.k]=i.dataset.k==='blocking'?i.value==='כן':Number(i.value)});
+    const same_=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
+    const changed=mgr()&&same_(set)!==same_((D.settings.byProject[p.ID])||{});
+    const before=new Set(D.projects.map(x=>x.ID));
+    if(!await act('project',out,'הפרוייקט נשמר'))return;
+    const id=p.ID||(D.projects.find(x=>!before.has(x.ID))||{}).ID;
+    if(changed&&id)await act('settings',{all:D.settings.all,byProject:{...D.settings.byProject,[id]:set}},'הפרוייקט והתזכורות נשמרו');
+    $('#drawer').innerHTML=''};
 }
 
 /* ---------- דוחות ---------- */
@@ -636,15 +696,30 @@ function userForm(email){
 
 /* ---------- ספקים ---------- */
 let sq='';
+const SUPCOLS=[
+ ['num','מספר עוסק',x=>esc(x.num)||'<span class="badge">חסר</span>'],
+ ['type','סוג',x=>esc(x.type)||'<span class="badge">לא הוגדר</span>'],
+ ['how','איך לשלם',x=>esc(x.row['איך לשלם?'])],
+ ['payee','לפקודת',x=>esc(x.row['לפקודת'])],
+ ['bank','בנק',x=>esc(x.row['בנק']?x.row['בנק']+' '+bankName(x.row['בנק']):'')],
+ ['branch','סניף',x=>esc(String(x.row['סניף']||'').split('-').pop())],
+ ['acc','מספר חשבון',x=>esc(x.row['מספר חשבון'])],
+ ['phone','טלפון',x=>esc(x.row['טלפון'])],
+ ['mail','דואר',x=>esc(x.row['דואר'])],
+ ['count','מספר דרישות',x=>D.requests.filter(r=>r['ספק ID']===x.ID).length],
+ ['total','סה״כ שולם',x=>money(sum(D.requests.filter(r=>r['ספק ID']===x.ID&&String(r['סטטוס']).startsWith('שולם'))))]];
+const supCols=()=>{const c=pref('supcols',['num','type','how']);return SUPCOLS.filter(k=>c.includes(k[0]))};
 function supRows(){
+  const cols=supCols();
   return D.suppliers.filter(x=>!sq||(x.name+' '+x.num).includes(sq)).sort((a,b)=>a.name.localeCompare(b.name,'he')).map(x=>`<tr class="row" data-supplier="${esc(x.ID)}">
-   <td><b>${esc(x.name)}</b></td><td>${esc(x.num)||'<span class="badge">חסר</span>'}</td><td>${esc(x.type)||'<span class="badge">לא הוגדר</span>'}</td>
-   <td class="hide-s">${esc(x.row['איך לשלם?'])}</td><td>${x.blocked?'<span class="badge red">חסום</span>':''}</td><td><button data-supplier="${esc(x.ID)}">עריכה</button></td></tr>`).join('')||'<tr><td colspan="6">אין ספקים</td></tr>';
+   <td><b>${esc(x.name)}</b></td>${cols.map(c=>`<td>${c[2](x)}</td>`).join('')}<td>${x.blocked?'<span class="badge red">חסום</span>':''}</td><td><button data-supplier="${esc(x.ID)}">עריכה</button></td></tr>`).join('')||`<tr><td colspan="${cols.length+3}">אין ספקים</td></tr>`;
 }
 function vSup(){
+  const cols=supCols();
   return `<div class="bar"><h1>ספקים</h1><span class="sp"></span><button class="p" data-supplier="">+ ספק חדש</button></div>
-  <div class="bar"><input id="sq" placeholder="חיפוש לפי שם או מספר" value="${esc(sq)}" style="width:min(360px,100%)"></div>
-  <div class="card wrap"><table><thead><tr><th>שם ספק</th><th>מספר עוסק</th><th>סוג</th><th class="hide-s">איך לשלם</th><th></th><th></th></tr></thead><tbody id="srows">${supRows()}</tbody></table></div>`;
+  <div class="bar" style="position:relative;z-index:3"><input id="sq" placeholder="חיפוש לפי שם או מספר" value="${esc(sq)}" style="width:min(360px,100%)">
+   <details class="ms" data-ms="supcols"><summary>עמודות (${cols.length})</summary><div class="pop">${SUPCOLS.map(c=>`<label class="opt"><input type="checkbox" data-col="${c[0]}" ${cols.includes(c)?'checked':''}> ${c[1]}</label>`).join('')}</div></details></div>
+  <div class="card wrap"><table><thead><tr><th>שם ספק</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th></th><th></th></tr></thead><tbody id="srows">${supRows()}</tbody></table></div>`;
 }
 function supplierForm(id){
   const x=(supplier(id)||{}).row||{}, v=k=>esc(x[k]);
@@ -737,19 +812,20 @@ document.addEventListener('click',e=>{
 /* ---------- אירועים ---------- */
 document.addEventListener('click',async e=>{
   document.querySelectorAll('details.ms[open]').forEach(x=>{if(e.target.isConnected&&!x.contains(e.target))x.open=false});
-  const t=e.target.closest('[data-go],[data-do],[data-open],[data-kpi],[data-st],[data-prj],[data-list],[data-preset],[data-deluser],[data-sel],[data-quick],[data-clear],[data-user],[data-view],[data-detach],[data-supplier]');
+  const t=e.target.closest('[data-go],[data-do],[data-open],[data-kpi],[data-st],[data-prj],[data-list],[data-preset],[data-deluser],[data-sel],[data-quick],[data-clear],[data-user],[data-view],[data-detach],[data-supplier],[data-pv]');
   if(!t||!D)return;
   const d=t.dataset;
   if(d.sel!==undefined){t.checked?sel.add(d.sel):sel.delete(d.sel);const b=$('[data-do=bulk]');b.disabled=!sel.size;b.textContent=`אישור המסומנות (${sel.size})`;return}
   if(t.tagName==='A')e.preventDefault();
   if(d.view){view_(d.view);return}
+  if(d.pv){savePref('prjview',d.pv);render();return}
   if(d.detach){if(confirm('למחוק את המסמך המצורף?'))act('detach',{ID:d.detach},'המסמך נמחק');return}
   if(d.supplier!==undefined){supplierForm(d.supplier);return}
   if(d.go){view=d.go;open=null;render()}
   else if(d.open){open={id:d.open};drawer()}
   else if(d.kpi){F={status:[d.kpi],project:[],q:''};view='req';open=null;render()}
   else if(d.quick){F.status=d.quick==='open'?[...OPEN]:d.quick==='paid'?['שולם']:[];render()}
-  else if(d.clear){(d.clear[0]==='F'?F:R)[d.clear.slice(2)]=[];render()}
+  else if(d.clear){store(d.clear)[d.clear.slice(2)]=[];render()}
   else if(d.user!==undefined){userForm(d.user)}
   else if(d.do==='remind'){if(confirm('לשלוח עכשיו תזכורת בדואר לאחראי הפרוייקטים?'))act('remind',{},'התזכורות נשלחו')}
   else if(d.list){F={status:[],project:[d.list],q:''};view='req';render()}
@@ -774,11 +850,13 @@ document.addEventListener('click',async e=>{
   else if(d.do==='bulk'){const a=D.requests.filter(r=>sel.has(r.ID));if(confirm(`לאשר ${a.length} דרישות בסך ${money(sum(a))}?`))act('status',{ids:a.map(r=>r.ID),to:'אושר'},'הדרישות אושרו')}
   else if(d.do==='print')window.print();
   else if(d.do==='csv')csv();
+  else if(d.do==='prjcsv')prjCSV();
   else if(d.do==='refresh'){D=await call('load');render();toast('עודכן')}
   else if(d.do==='logout'){await call('logout');try{localStorage.removeItem('pay_token')}catch(x){}token=null;D=null;if(EXT&&window.google&&window.google.accounts)google.accounts.id.disableAutoSelect();login()}
 });
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='q'){F.q=t.value;$('#rows').innerHTML=reqRows()}
+  else if(t.id==='pq'){P.q=t.value;$('#pbody').innerHTML=prjBody()}
   else if(t.id==='sq'){sq=t.value.trim();$('#srows').innerHTML=supRows()}
   else if(t.id==='uq'){uq=t.value.trim();$('#urows').innerHTML=userRows()}
   else if(t.dataset.find!==undefined)t.parentElement.querySelectorAll('.opt').forEach(l=>l.style.display=l.textContent.includes(t.value.trim())?'':'none');
@@ -786,7 +864,9 @@ document.addEventListener('input',e=>{const t=e.target;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&D){if(shown)return closeViewer();document.querySelectorAll('details.ms[open]').forEach(x=>x.open=false);if($('#drawer').firstChild){open=null;$('#drawer').innerHTML=''}}});
 document.addEventListener('change',async e=>{
   const t=e.target,d=t.dataset;
-  if(d.mk){const o=d.mk[0]==='F'?F:R,k=d.mk.slice(2);o[k]=t.checked?o[k].concat(t.value):o[k].filter(x=>x!==t.value);render()}
+  if(d.col){const c=supCols().map(x=>x[0]);savePref('supcols',t.checked?c.concat(d.col):c.filter(x=>x!==d.col));render()}
+  else if(t.id==='pover'){P.over=t.checked;render()}
+  else if(d.mk){const o=store(d.mk),k=d.mk.slice(2);o[k]=t.checked?o[k].concat(t.value):o[k].filter(x=>x!==t.value);render()}
   else if(d.rs){R[d.rs]=t.value;render()}
   else if(t.id==='late'&&t.files[0]){act('attach',{ID:open.id,file:await readFile(t.files[0])},'הקובץ צורף')}
 });
