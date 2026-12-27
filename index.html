@@ -246,7 +246,7 @@ v=>{$('#busy').style.display='none';res(v)},
       });
   });
 }
-const READS=['load','branches','file','supplierDetails','logout'];
+const READS=['load','branches','file','supplierDetails','logout','mailPreview'];
 let saving=0;
 async function call(action,p){
   const write=!READS.includes(action);
@@ -355,6 +355,7 @@ document.addEventListener('click',e=>{
   const th=e.target.closest('th.sortable');if(!th)return;
   const key=th.closest('table').dataset.sort, col=th.cellIndex, s=SORT[key];
   if(!s||s.col!==col)SORT[key]={col,dir:1};else if(s.dir===1)s.dir=-1;else delete SORT[key];
+  keepView();
   if(key==='set'||key==='rules')sortTables();else render();
 });
 new MutationObserver(()=>{icons();sortTables()}).observe(document.body,{childList:true,subtree:true});
@@ -384,13 +385,25 @@ const projectItems=()=>D.projects.map(p=>[p.ID,p['שם פרוייקט']]);
 const ICON={home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',req:'<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/>',
  prj:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',rep:'<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>',
  sup:'<path d="M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M9 20v-6h6v6"/>',
+ mail:'<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>',
  acc:'<path d="M3 10l9-6 9 6M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 21h18"/>',
  set:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"/>',
  usr:'<path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8h5M19.500 5.500v5"/>'};
+const keepView=()=>savePref('view',{F:{...F,q:''},R:R,P:{...P,q:''},SORT:SORT});
+let restored=null;
+const VIEWDEF=JSON.stringify({F,R,P});
+function restoreView(){
+  if(restored===D.me.email)return;
+  restored=D.me.email;
+  const d=JSON.parse(VIEWDEF), v=pref('view',{});
+  F={...d.F,...v.F};R={...d.R,...v.R};P={...d.P,...v.P};
+  Object.keys(SORT).forEach(k=>delete SORT[k]);Object.assign(SORT,v.SORT);
+}
 function render(){
+  restoreView();
   const tabs=[['home','ראשי'],['req','דרישות תשלום'],['prj','פרוייקטים ותקציב'],['rep','דוחות והדפסה']];
   if(staff())tabs.push(['sup','ספקים'],['usr','משתמשים והרשאות']);
-  if(mgr())tabs.push(['acc','חשבונות ותשלום'],['set','הגדרות']);
+  if(mgr())tabs.push(['acc','חשבונות ותשלום'],['mail','מיילים'],['set','הגדרות']);
   sel=new Set([...sel].filter(id=>D.requests.some(r=>r.ID===id&&selectable(r))));
   const wasOpen=[...document.querySelectorAll('details.ms[open]')].map(x=>({k:x.dataset.ms,y:x.lastElementChild.scrollTop,q:(x.querySelector('[data-find]')||{}).value||''}));
   const enter=lastView!==view; lastView=view;
@@ -399,7 +412,7 @@ function render(){
    ${tabs.map(t=>`<button data-go="${t[0]}" class="${view===t[0]?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[t[0]]}</svg>${t[1]}</button>`).join('')}
    <div class="who">${esc(D.me.name)}<br>${esc(D.me.role)}</div>
    <button data-do="refresh">רענון</button><button data-do="logout">יציאה</button></nav>
-   <main class="${enter?'enter':''}">${({home:vHome,req:vReq,prj:vPrj,rep:vRep,usr:vUsr,sup:vSup,set:vSet,acc:vAcc})[view]()}</main></div><div id="drawer"></div>`;
+   <main class="${enter?'enter':''}">${({home:vHome,req:vReq,prj:vPrj,rep:vRep,usr:vUsr,sup:vSup,set:vSet,acc:vAcc,mail:vMail})[view]()}</main></div><div id="drawer"></div>`;
   wasOpen.forEach(o=>{const x=$(`details[data-ms="${o.k}"]`);if(!x)return;x.open=true;
     const i=x.querySelector('[data-find]');if(i&&o.q){i.value=o.q;i.dispatchEvent(new Event('input',{bubbles:true}))}
     x.lastElementChild.scrollTop=o.y});
@@ -998,6 +1011,65 @@ document.addEventListener('submit',e=>{
   else act('rule',{project:el.project.value,how:el.how.value,invoice:el.invoice.value,method:el.method.value},'הכלל נוסף');
 });
 
+/* ---------- מיילים ---------- */
+const MAILINFO={
+ missing:['חשבוניות חסרות','לאחראי הפרוייקט'],late:['חשבוניות חסרות באיחור','למנהל על'],pending:['ממתינות לאישור','למנהל על'],
+ awaitPay:['מאושרות וטרם שולמו','להנהלת החשבונות'],reply:['הערות מנהל שלא נענו','לאחראי הפרוייקט'],
+ newReq:['הוגשה דרישה (או נענתה הערה)','למנהל על'],approved:['דרישה אושרה','למגיש'],rejected:['דרישה נדחתה','למגיש'],
+ note:['הוחזרה עם הערה','למגיש'],toPay:['אושרה וממתינה לתשלום','להנהלת החשבונות'],paid:['התשלום בוצע','למגיש']};
+const FIELDNAMES=[['project','פרוייקט'],['desc','תיאור'],['supplier','ספק'],['amount','סכום'],['date','תאריך הפעילות'],['days','ימים מהתשלום'],['note','הערת מנהל']];
+const DAYNAMES=['ראשון','שני','שלישי','רביעי','חמישי'];
+function mailRow(k){
+  const m=D.mail.mails[k], [name,to]=MAILINFO[k];
+  return `<div data-mail="${k}" style="border-bottom:1px solid var(--line);padding:10px 0">
+   <div class="bar"><label class="opt"><input type="checkbox" data-f="on" ${m.on?'checked':''}> <b>${name}</b></label><span class="pill">${to}</span><span class="sp"></span>
+     <button type="button" data-preview="${k}">תצוגה מקדימה</button></div>
+   <details><summary style="cursor:pointer;color:var(--brand)">עריכת הנוסח</summary><div class="form" style="margin-top:8px">
+     <label class="w">נושא<input data-f="subject" value="${esc(m.subject)}"></label>
+     <label class="w">תוכן<textarea data-f="body" rows="8">${esc(m.body)}</textarea></label></div></details></div>`;
+}
+function vMail(){
+  const c=D.mail;
+  if(!c)return '<h1>מיילים</h1><div class="card">יש לעדכן את קוד השרת.</div>';
+  const check=(name,label,on)=>`<label class="opt"><input type="checkbox" name="${name}" ${on?'checked':''}> ${label}</label>`;
+  const keys=digest=>Object.keys(MAILINFO).filter(k=>c.mails[k].digest===digest);
+  return `<h1>מיילים</h1><form id="mailf" style="display:flex;flex-direction:column;gap:16px">
+  <section class="card" style="display:flex;flex-direction:column;gap:12px">
+    ${c.enabled?'':'<div class="warn">שליחת המיילים האוטומטית כבויה.</div>'}
+    ${check('enabled','<b>שליחת מיילים פעילה</b>',c.enabled)}
+    <div class="bar"><label class="opt">סיכומים נשלחים <select name="weekly"><option value="1" ${c.weekly?'selected':''}>פעם בשבוע</option><option value="" ${c.weekly?'':'selected'}>כל יום חול</option></select></label>
+      <label class="opt">בשעה <select name="hour">${opts([7,8,9,10,11,12,13,14,15,16,17,18,19,20],same,h=>h+':00',c.hour)}</select></label></div>
+    <div class="bar" id="days"><span>בימים:</span>${DAYNAMES.map((d,i)=>`<label class="opt"><input type="checkbox" name="day" value="${i}" ${c.days.includes(i)?'checked':''}> ${d}</label>`).join('')}</div>
+    ${check('skipHolidays','לדלג על חגים, ערבי חג וחול המועד (הסיכום יידחה ליום החול הבא)',c.skipHolidays)}
+    ${check('toEditors','לשלוח גם לשאר בעלי הרשאת העריכה בפרוייקט, ולא רק לאחראי',c.toEditors)}
+    <div class="bar"><span>פרטים בכל שורה:</span>${FIELDNAMES.map(f=>`<label class="opt"><input type="checkbox" name="field" value="${f[0]}" ${c.fields.includes(f[0])?'checked':''}> ${f[1]}</label>`).join('')}</div>
+  </section>
+  <section class="card"><h2>סיכומים במועד קבוע</h2>${keys(true).map(mailRow).join('')}
+    <p><small>אחרי כמה ימים תזכורת ראשונה, כל כמה חוזרת ומתי נחשב איחור: במסך "הגדרות".</small></p></section>
+  <section class="card"><h2>הודעות מיידיות</h2><div>נשלחות בזמן הפעולה. פעולה על כמה דרישות יחד שולחת מייל אחד לכל נמען.</div>${keys(false).map(mailRow).join('')}</section>
+  <div class="card"><small>בנוסח אפשר לשלב: <b>{שם}</b> שם הנמען, <b>{מספר}</b> מספר הדרישות, <b>{סכום}</b> סך הכל, <b>{רשימה}</b> הפירוט, <b>{קישור}</b> כתובת המערכת.</small></div>
+  <div><button class="p">שמירת הגדרות המייל</button></div></form>`;
+}
+function readMail(){
+  const f=$('#mailf'), el=f.elements, mails={};
+  f.querySelectorAll('[data-mail]').forEach(box=>{const g=n=>box.querySelector(`[data-f=${n}]`);
+    mails[box.dataset.mail]={on:g('on').checked,subject:g('subject').value,body:g('body').value}});
+  const all=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);
+  return {enabled:el.enabled.checked,weekly:!!el.weekly.value,hour:Number(el.hour.value),days:all('day').map(Number),
+    skipHolidays:el.skipHolidays.checked,toEditors:el.toEditors.checked,fields:all('field'),mails};
+}
+async function mailPreview(key){
+  const cfg=readMail(), m=await call('mailPreview',{key,cfg});
+  panel(`<div class="bar"><h1>תצוגה מקדימה</h1><span class="sp"></span><button data-do="close">סגירה</button></div>
+   <div><b>נושא:</b> ${esc(m.subject)}</div><div class="card" style="white-space:pre-wrap">${esc(m.body)}</div>
+   <button class="p" id="mtest">שליחת ניסיון אליי (${esc(D.me.email)})</button>`);
+  $('#mtest').onclick=async()=>{await call('mailTest',{key,cfg});toast('נשלח מייל ניסיון')};
+}
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='mailf')return;e.preventDefault();
+  act('mailConfig',{cfg:readMail()},'הגדרות המייל נשמרו');
+});
+
 /* ---------- הגדרות ---------- */
 const SETS=[['remind','תזכורת ראשונה (ימים מהתשלום)'],['repeat','תזכורת חוזרת כל (ימים)'],['manager','התראה למנהל (אחרי ימים)'],['block','חסימה (אחרי ימים)']];
 function vSet(){
@@ -1061,12 +1133,13 @@ document.addEventListener('click',e=>{
 /* ---------- אירועים ---------- */
 document.addEventListener('click',async e=>{
   document.querySelectorAll('details.ms[open]').forEach(x=>{if(e.target.isConnected&&!x.contains(e.target))x.open=false});
-  const t=e.target.closest('[data-go],[data-do],[data-open],[data-kpi],[data-st],[data-prj],[data-list],[data-preset],[data-deluser],[data-sel],[data-quick],[data-clear],[data-user],[data-view],[data-detach],[data-supplier],[data-pv],[data-acc],[data-meth],[data-delrule],[data-delacc],[data-delmeth]');
+  const t=e.target.closest('[data-go],[data-do],[data-open],[data-kpi],[data-st],[data-prj],[data-list],[data-preset],[data-deluser],[data-sel],[data-quick],[data-clear],[data-user],[data-view],[data-detach],[data-supplier],[data-pv],[data-preview],[data-acc],[data-meth],[data-delrule],[data-delacc],[data-delmeth]');
   if(!t||!D)return;
   const d=t.dataset;
   if(d.sel!==undefined){t.checked?sel.add(d.sel):sel.delete(d.sel);$('#bulk').innerHTML=bulkButtons();return}
   if(t.tagName==='A')e.preventDefault();
   if(d.view){view_(d.view);return}
+  if(d.preview){mailPreview(d.preview);return}
   if(d.acc!==undefined){accountForm(d.acc);return}
   if(d.meth!==undefined){methodForm(d.meth,d.in||'');return}
   if(d.delrule){if(confirm('למחוק את הכלל?'))act('ruleRemove',{ID:d.delrule},'הכלל נמחק');return}
@@ -1078,13 +1151,13 @@ document.addEventListener('click',async e=>{
   if(d.go){view=d.go;open=null;render()}
   else if(d.open){open={id:d.open};drawer()}
   else if(d.kpi){F={status:[d.kpi],project:[],method:[],q:''};view='req';open=null;render()}
-  else if(d.quick){F.status=d.quick==='open'?[...OPEN]:d.quick==='paid'?['שולם']:[];render()}
-  else if(d.clear){store(d.clear)[d.clear.slice(2)]=[];render()}
+  else if(d.quick){F.status=d.quick==='open'?[...OPEN]:d.quick==='paid'?['שולם']:[];keepView();render()}
+  else if(d.clear){store(d.clear)[d.clear.slice(2)]=[];keepView();render()}
   else if(d.user!==undefined){userForm(d.user)}
   else if(d.do==='remind'){if(confirm('לשלוח עכשיו תזכורת בדואר לאחראי הפרוייקטים?'))act('remind',{},'התזכורות נשלחו')}
   else if(d.list){F={status:[],project:[d.list],method:[],q:''};view='req';render()}
   else if(d.prj!==undefined){projectForm(d.prj?project(d.prj):{})}
-  else if(d.preset!==undefined){R.status=d.preset?[d.preset]:[];R.project=[];R.method=[];R.from=R.to='';render()}
+  else if(d.preset!==undefined){R.status=d.preset?[d.preset]:[];R.project=[];R.method=[];R.from=R.to='';keepView();render()}
   else if(d.deluser){if(confirm('למחוק את המשתמש?'))act('user',{email:d.deluser,remove:true},'נמחק')}
   else if(d.st){
     const note=$('#note')?$('#note').value:'';
@@ -1131,9 +1204,9 @@ document.addEventListener('change',async e=>{
   else if(t.id==='method'&&open&&open.id){await act('method',{ID:open.id,method:t.value},'אמצעי התשלום עודכן')}
   else if(t.id==='reqgroup'){savePref('reqgroup',t.value);render()}
   else if(t.id==='prjsort'){savePref('prjsort',t.value);render()}
-  else if(t.id==='pover'){P.over=t.checked;render()}
-  else if(d.mk){const o=store(d.mk),k=d.mk.slice(2);o[k]=t.checked?o[k].concat(t.value):o[k].filter(x=>x!==t.value);render()}
-  else if(d.rs){R[d.rs]=t.value;render()}
+  else if(t.id==='pover'){P.over=t.checked;keepView();render()}
+  else if(d.mk){const o=store(d.mk),k=d.mk.slice(2);o[k]=t.checked?o[k].concat(t.value):o[k].filter(x=>x!==t.value);keepView();render()}
+  else if(d.rs){R[d.rs]=t.value;keepView();render()}
   else if(t.id==='late'&&t.files[0]){act('attach',{ID:open.id,file:await readFile(t.files[0])},'הקובץ צורף')}
 });
 start();
