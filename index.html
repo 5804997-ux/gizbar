@@ -143,10 +143,26 @@ button.clip svg{width:18px;height:18px;fill:none;stroke:var(--brand);stroke-widt
 @media print{.viewer{display:none!important}}
 .bi{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;margin-inline-end:7px}
 nav button .bi{margin:0}
+#saving{position:fixed;inset:0;z-index:20;background:rgba(30,25,80,.45);display:none;place-items:center}
+#saving.on{display:grid}
+#saving>div{background:#fff;border-radius:22px;padding:30px 46px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 20px 60px rgba(30,25,90,.4)}
+#saving i{width:58px;height:58px;border-radius:50%;border:7px solid #e4e3fb;border-top-color:var(--brand);animation:spin .8s linear infinite}
+#saving b{font-size:24px}#saving span{color:var(--mute)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#saving i{animation:spin 2s linear infinite!important}}
+.hd{display:block;font-size:12px;font-weight:400;color:var(--mute);white-space:nowrap}
+th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+th.sortable:hover{color:var(--brand)}
+th.sortable::after{content:" \2195";opacity:.35}
+th[aria-sort=ascending]::after{content:" \25B2";opacity:1;font-size:10px}
+th[aria-sort=descending]::after{content:" \25BC";opacity:1;font-size:10px}
+tr.grp td{font-weight:700;background:#eceafd}
+@media print{#saving{display:none!important}th.sortable::after{content:""}}
 </style>
 </head>
 <body>
 <div id="busy"></div>
+<div id="saving" role="alert" aria-live="assertive"><div><i></i><b>שומר...</b><span>נא להמתין, אין לסגור את הדף</span></div></div>
 <div id="app"></div>
 <div id="viewer"></div>
 <div id="toast" role="status"></div>
@@ -168,9 +184,29 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₪'+Number(n||0).toLocaleString('he-IL',{maximumFractionDigits:2});
 const heDate=s=>s?String(s).split('-').reverse().join('/'):'';
+const HEB=new Intl.DateTimeFormat('he-IL-u-ca-hebrew',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+function gematria(n){
+  const L=[[400,'ת'],[300,'ש'],[200,'ר'],[100,'ק'],[90,'צ'],[80,'פ'],[70,'ע'],[60,'ס'],[50,'נ'],[40,'מ'],[30,'ל'],[20,'כ'],[10,'י'],[9,'ט'],[8,'ח'],[7,'ז'],[6,'ו'],[5,'ה'],[4,'ד'],[3,'ג'],[2,'ב'],[1,'א']];
+  let out='';
+  while(n>0){
+    if(n===15||n===16){out+=n===15?'טו':'טז';break}
+    const x=L.find(v=>v[0]<=n);out+=x[1];n-=x[0];
+  }
+  return out.length>1?out.slice(0,-1)+'״'+out.slice(-1):out+'׳';
+}
+function hebParts(s){
+  if(!/^\d{4}-\d{2}-\d{2}/.test(String(s||'')))return null;
+  const o={};HEB.formatToParts(new Date(String(s).slice(0,10)+'T12:00:00Z')).forEach(p=>o[p.type]=p.value);
+  return {day:Number(o.day),month:o.month,year:Number(o.year)};
+}
+const hebDate=s=>{const p=hebParts(s);return p?gematria(p.day)+' '+p.month+' '+gematria(p.year%1000):''};
+const hebMonth=s=>{const p=hebParts(s);return p?p.month+' '+gematria(p.year%1000):'ללא תאריך'};
+const dateBoth=s=>s?heDate(s)+'<span class="hd">'+hebDate(s)+'</span>':'';
 const staff=()=>D.me.role!==ROLE.DEPT;
 const mgr=()=>D.me.role===ROLE.MGR;
 const project=id=>D.projects.find(p=>p.ID===id)||{};
+const canEdit=id=>staff()||project(id).canEdit!==false;
+const canAdd=()=>D.projects.some(p=>p['סטטוס']==='פעיל'&&canEdit(p.ID));
 const method=id=>(D.methods.find(m=>m.ID===id)||{})['אמצעי תשלום']||'';
 const bankName=id=>(D.banks.find(b=>String(b.ID)===String(id))||{}).name||'';
 const account=id=>(D.accounts.find(a=>a.ID===id)||{})['חשבון']||'';
@@ -210,7 +246,14 @@ v=>{$('#busy').style.display='none';res(v)},
       });
   });
 }
-const call=(action,p)=>run('api',token,action,p);
+const READS=['load','branches','file','supplierDetails','logout'];
+let saving=0;
+async function call(action,p){
+  const write=!READS.includes(action);
+  if(write&&++saving)$('#saving').classList.add('on');
+  try{return await run('api',token,action,p)}
+  finally{if(write&&!--saving)$('#saving').classList.remove('on')}
+}
 async function act(action,p,msg){
   if(act.busy)return; act.busy=true;
   try{D=await call(action,p);if(msg)toast(msg);render();return true}
@@ -270,7 +313,51 @@ function icons(){
     b.insertAdjacentHTML('afterbegin',`<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="${BI[hit[1]]}"/></svg>`);
   });
 }
-new MutationObserver(icons).observe(document.body,{childList:true,subtree:true});
+/* ---------- מיון בלחיצה על כותרת עמודה ---------- */
+const SORT={};
+function cellValue(td){
+  if(!td)return '';
+  const field=td.querySelector('input:not([type=checkbox]),select');
+  let t=field?field.value:td.textContent.trim();
+  const d=/^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+  if(d)return Number(d[3]+d[2]+d[1]);
+  const n=t.replace(/[₪,%\s]/g,'');
+  return n!==''&&isFinite(n)?Number(n):t;
+}
+function sortTables(){
+  document.querySelectorAll('table[data-sort]').forEach(table=>{
+    const s=SORT[table.dataset.sort];
+    table.querySelectorAll('thead th').forEach((th,i)=>{
+      if(!th.textContent.trim())return;
+      th.classList.add('sortable');
+      if(s&&s.col===i){const v=s.dir>0?'ascending':'descending';if(th.getAttribute('aria-sort')!==v)th.setAttribute('aria-sort',v)}
+      else if(th.hasAttribute('aria-sort'))th.removeAttribute('aria-sort');
+    });
+    if(!s)return;
+    const body=table.tBodies[0], all=[...body.rows];
+    // כותרות קבוצה ושורות סיכום נשארות במקומן; ממיינים בתוך כל קטע
+    const out=[];let part=[];
+    const flush=()=>{
+      part.sort((a,b)=>{
+        const x=cellValue(a.cells[s.col]),y=cellValue(b.cells[s.col]);
+        if(x===''||y==='')return (x==='')-(y==='');
+        const c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'he',{numeric:true});
+        return c*s.dir;
+      });
+      out.push(...part);part=[];
+    };
+    all.forEach(tr=>{if(tr.classList.contains('sum')){flush();out.push(tr)}else part.push(tr)});
+    flush();
+    if(out.some((tr,i)=>tr!==all[i]))out.forEach(tr=>body.appendChild(tr));
+  });
+}
+document.addEventListener('click',e=>{
+  const th=e.target.closest('th.sortable');if(!th)return;
+  const key=th.closest('table').dataset.sort, col=th.cellIndex, s=SORT[key];
+  if(!s||s.col!==col)SORT[key]={col,dir:1};else if(s.dir===1)s.dir=-1;else delete SORT[key];
+  if(key==='set'||key==='rules')sortTables();else render();
+});
+new MutationObserver(()=>{icons();sortTables()}).observe(document.body,{childList:true,subtree:true});
 
 const pref=(k,def)=>{try{const v=localStorage.getItem('pay_'+k+':'+(D?D.me.email:''));return v?JSON.parse(v):def}catch(x){return def}};
 const savePref=(k,v)=>{try{localStorage.setItem('pay_'+k+':'+D.me.email,JSON.stringify(v))}catch(x){}};
@@ -328,13 +415,13 @@ function panel(html){
 const KPIS=[['בקשה','ממתינות לאישור','k1'],['אושר','אושרו, טרם שולמו','k2'],['הערת מנהל','ממתינות לתגובת מבקש','k3'],['שולם וחסר חשבונית','שולמו וחסרה חשבונית','k4']];
 function vHome(){
   const todo=mgr()?['בקשה']:D.me.role===ROLE.BOOK?['אושר','שולם וחסר חשבונית']:['הערת מנהל','שולם וחסר חשבונית'];
-  const mine=D.requests.filter(r=>todo.includes(r['סטטוס']));
+  const mine=D.requests.filter(r=>todo.includes(r['סטטוס'])&&canEdit(r['פרוייקט']));
   const active=D.projects.filter(p=>p['סטטוס']==='פעיל').map(p=>({p,b:budgetText(p)})).sort((a,b)=>b.b.pct-a.b.pct);
   let at=0;const total=D.requests.length||1;
   const parts=STATUSES.map(s=>({s,n:D.requests.filter(r=>r['סטטוס']===s).length})).filter(x=>x.n);
   const ring=parts.map(x=>{const a=at;at+=x.n/total*360;return `${COLOR[x.s]} ${a}deg ${at}deg`}).join(',')||'#ebeaf4 0deg 360deg';
   const missing=D.requests.filter(r=>r['סטטוס']==='שולם וחסר חשבונית');
-  return `<div class="hero bar"><div><h1>שלום, ${esc(D.me.name)}</h1><div>${mine.length?mine.length+' דרישות מחכות לטיפולך':'אין דרישות שמחכות לטיפולך'}</div></div><span class="sp"></span><button data-do="new">+ דרישה חדשה</button></div>
+  return `<div class="hero bar"><div><h1>שלום, ${esc(D.me.name)}</h1><div>${mine.length?mine.length+' דרישות מחכות לטיפולך':'אין דרישות שמחכות לטיפולך'}</div></div><span class="sp"></span>${canAdd()?'<button data-do="new">+ דרישה חדשה</button>':''}</div>
   <div class="kpis">${KPIS.map(k=>{const a=D.requests.filter(r=>r['סטטוס']===k[0]);return `<button class="kpi ${k[2]}" data-kpi="${k[0]}"><small>${k[1]}</small><b>${a.length}</b>${money(sum(a))}</button>`}).join('')}</div>
   <div class="cols">
    <section class="card"><h2>לטיפולך</h2>${mine.slice(0,8).map(r=>`<button class="item" data-open="${esc(r.ID)}"><span class="sp"><b>${esc(r['תיאור ההוצאה'])}</b><br><small>${esc(project(r['פרוייקט'])['שם פרוייקט'])} · ${esc(r['שם ספק'])}</small></span><span class="num">${money(r['סכום'])}</span>${pill(r['סטטוס'])}</button>`).join('')||'<div>הכל מטופל.</div>'}
@@ -373,7 +460,7 @@ function filtered(){
 const selectable=r=>r['סטטוס']==='בקשה'||r['סטטוס']==='אושר';
 // עמודה: מזהה, כותרת, תוכן, מחלקת עיצוב
 const REQCOLS=[
- ['date','תאריך',r=>heDate(r['תאריך הפעילות'])],
+ ['date','תאריך',r=>dateBoth(r['תאריך הפעילות'])],
  ['prj','פרוייקט',r=>esc(project(r['פרוייקט'])['שם פרוייקט'])],
  ['desc','תיאור',r=>`<a href="#" data-open="${esc(r.ID)}">${esc(r['תיאור ההוצאה'])}</a>`],
  ['sup','ספק',r=>esc(r['שם ספק'])],
@@ -382,7 +469,7 @@ const REQCOLS=[
  ['method','אמצעי תשלום',r=>esc(method(r['אמצעי תשלום']))],
  ['account','חשבון משלם',r=>esc(methodAccount(r['אמצעי תשלום']))],
  ['how','איך לשלם',r=>esc(r['איך לשלם?'])],
- ['paid','שולם בתאריך',r=>heDate(r['שולם בתאריך'])],
+ ['paid','שולם בתאריך',r=>dateBoth(r['שולם בתאריך'])],
  ['invoice','חשבונית',r=>invoiceText(r)],
  ['doc','מסמך',r=>docCell(r)],
  ['budget','ניצול תקציב',r=>{const b=budgetText(project(r['פרוייקט']));return `<span class="${b.over?'over':''}">${b.text}</span>`}]];
@@ -394,11 +481,14 @@ function colPicker(key,all,shown,fixed){
     `<label class="opt"><input type="checkbox" data-col="${c[0]}" data-set="${key}" ${shown.includes(c)?'checked':''}> ${c[1]}</label>`).join('')}</div></details>`;
 }
 function reqRows(){
-  const cols=reqCols();
-  return filtered().map(r=>`<tr class="row" data-open="${esc(r.ID)}">
+  const cols=reqCols(), by=pref('reqgroup','ללא'), span=cols.length+(mgr()?1:0);
+  const row=r=>`<tr class="row" data-open="${esc(r.ID)}">
    ${mgr()?`<td>${selectable(r)?`<input type="checkbox" data-sel="${esc(r.ID)}" aria-label="בחירה" ${sel.has(r.ID)?'checked':''}>`:''}</td>`:''}
-   ${cols.map(c=>`<td class="${c[3]||''}">${c[2](r)}</td>`).join('')}</tr>`).join('')
-   ||`<tr><td colspan="${cols.length+1}">אין דרישות להצגה</td></tr>`;
+   ${cols.map(c=>`<td class="${c[3]||''}">${c[2](r)}</td>`).join('')}</tr>`;
+  const rows=filtered();
+  if(!rows.length)return `<tr><td colspan="${span}">אין דרישות להצגה</td></tr>`;
+  if(by==='ללא')return rows.map(row).join('');
+  return grouped(rows,by,'תאריך הפעילות').map(([g,list])=>`<tr class="sum grp"><td colspan="${span}">${esc(g)} (${list.length}) · ${money(sum(list))}</td></tr>`+list.map(row).join('')).join('');
 }
 const selected=status=>D.requests.filter(r=>sel.has(r.ID)&&r['סטטוס']===status);
 function bulkButtons(){
@@ -426,13 +516,13 @@ function vReq(){
   const is=a=>F.status.length===a.length&&a.every(s=>F.status.includes(s));
   const over=D.projects.filter(p=>p['סטטוס']==='פעיל'&&budgetText(p).over);
   const tab=(k,label,on)=>`<button data-quick="${k}" class="${on?'on':''}">${label}</button>`;
-  return `<div class="bar"><h1>דרישות תשלום</h1><span class="sp"></span><button class="p" data-do="new">+ דרישה חדשה</button></div>
+  return `<div class="bar"><h1>דרישות תשלום</h1><span class="sp"></span>${canAdd()?'<button class="p" data-do="new">+ דרישה חדשה</button>':''}</div>
   ${over.length?`<div class="warn">פרוייקטים בחריגה מהתקציב: ${over.map(p=>esc(p['שם פרוייקט'])+' ('+money(-budgetText(p).left)+')').join(', ')}</div>`:''}
   <div class="bar"><div class="seg">${tab('open','פתוחות',is(OPEN))}${tab('paid','שולמו',is(['שולם']))}${tab('all','הכל',!F.status.length)}</div>
    <span class="sp"></span>${mgr()?'<span id="bulk" class="bar">'+bulkButtons()+'</span>':''}</div>
   <div class="bar" style="position:relative;z-index:3"><input id="q" placeholder="חיפוש ספק, תיאור, סכום" value="${esc(F.q)}">
-   ${multi('F.status','סטטוס',statusItems())}${multi('F.project','פרוייקט',projectItems())}${multi('F.method','אמצעי תשלום',methodItems())}${colPicker('reqcols',REQCOLS,reqCols(),['desc'])}</div>
-  <div class="card wrap"><table><thead><tr>${mgr()?'<th><input type="checkbox" data-selall aria-label="בחירת כל המוצגות"></th>':''}${reqCols().map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead>
+   ${multi('F.status','סטטוס',statusItems())}${multi('F.project','פרוייקט',projectItems())}${multi('F.method','אמצעי תשלום',methodItems())}<label class="opt">קיבוץ לפי <select id="reqgroup">${opts(GROUPS,same,same,pref('reqgroup','ללא'))}</select></label>${colPicker('reqcols',REQCOLS,reqCols(),['desc'])}</div>
+  <div class="card wrap"><table data-sort="req"><thead><tr>${mgr()?'<th><input type="checkbox" data-selall aria-label="בחירת כל המוצגות"></th>':''}${reqCols().map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead>
   <tbody id="rows">${reqRows()}</tbody></table></div>`;
 }
 
@@ -449,6 +539,7 @@ function drawer(){
   if(!r){open=null;box.innerHTML='';return}
   const p=project(r['פרוייקט']),b=budgetText(p),s=r['סטטוס'];
   const line=(k,v)=>v?`<dt>${k}</dt><dd>${esc(v)}</dd>`:'';
+  const dline=(k,v)=>v?`<dt>${k}</dt><dd>${esc(heDate(v))} · ${esc(hebDate(v))}</dd>`:'';
   let actions='';
   if(mgr()&&(s==='בקשה'||s==='הערת מנהל'))actions+=`<textarea id="note" rows="2" placeholder="הערת מנהל (חובה להחזרה)" aria-label="הערת מנהל"></textarea>
     <button class="ok" data-st="אושר">אישור</button><div class="bar">${s==='בקשה'?'<button data-st="הערת מנהל">החזרה עם הערה</button>':''}<button class="bad" data-st="נדחה">דחייה</button></div>`;
@@ -458,19 +549,19 @@ function drawer(){
     ${r['יש חשבונית?']===true&&!r['קובץ מצורף']?'<div>צפויה חשבונית ועדיין לא צורפה: הסטטוס יהיה "שולם וחסר חשבונית".</div>':''}
     <button class="ok" data-st="שולם">סומן כשולם</button>`;
   if(staff()&&s==='שולם וחסר חשבונית')actions+='<button class="ok" data-st="שולם">החשבונית התקבלה</button>';
-  if(s==='בקשה'||s==='הערת מנהל')actions+=`<div class="bar"><button class="${s==='הערת מנהל'?'p':''}" data-do="edit">${s==='הערת מנהל'?'תגובה ותיקון':'עריכה'}</button>${s==='בקשה'?'<button class="bad" data-do="del">מחיקה</button>':''}</div>`;
-  if(s!=='נדחה'&&(staff()||s!=='שולם')&&!r['קובץ מצורף'])actions+='<label>צירוף חשבונית / קבלה <input type="file" id="late" accept="application/pdf,image/jpeg,image/png"></label>';
+  if((s==='בקשה'||s==='הערת מנהל')&&canEdit(r['פרוייקט']))actions+=`<div class="bar"><button class="${s==='הערת מנהל'?'p':''}" data-do="edit">${s==='הערת מנהל'?'תגובה ותיקון':'עריכה'}</button>${s==='בקשה'?'<button class="bad" data-do="del">מחיקה</button>':''}</div>`;
+  if(canEdit(r['פרוייקט'])&&s!=='נדחה'&&(staff()||s!=='שולם')&&!r['קובץ מצורף'])actions+='<label>צירוף חשבונית / קבלה <input type="file" id="late" accept="application/pdf,image/jpeg,image/png"></label>';
   if(r.blocked&&staff()&&!r['אישור חריג'])actions=`<div class="warn"><b>התשלום חסום:</b> ${esc(r.blocked)}.</div>`+
     (mgr()?'<textarea id="over" rows="2" placeholder="נימוק לאישור חריג (חובה לתשלום)" aria-label="נימוק לאישור חריג"></textarea>':'<div>נדרש אישור חריג של המנהל.</div>')+actions;
   panel(`<div class="bar">${pill(s)}<span class="sp"></span><button data-do="close">סגירה</button></div>
    <div>${esc(p['שם פרוייקט'])}</div><h1>${esc(r['תיאור ההוצאה'])}</h1><div style="font-size:30px;font-weight:700">${money(r['סכום'])}</div>
-   <div>${docBadge(r)}</div>${payDiff(r)}
+   <div>${docBadge(r)}${canEdit(r['פרוייקט'])?'':' <span class="badge ex">צפייה בלבד</span>'}</div>${payDiff(r)}
    ${p['ללא תקרת תקציב']===true?'':`<div class="${b.over?'warn':''}">ניצול תקציב הפרוייקט: ${b.text} · ${b.over?'חריגה של '+money(-b.left):'יתרה '+money(b.left)}</div>`}
-   <dl>${line('ספק',r['שם ספק'])}${line('תאריך הפעילות',heDate(r['תאריך הפעילות']))}${line('איך לשלם',r['איך לשלם?'])}${line('לפקודת',r['לפקודת'])}
+   <dl>${line('ספק',r['שם ספק'])}${dline('תאריך הפעילות',r['תאריך הפעילות'])}${line('איך לשלם',r['איך לשלם?'])}${line('לפקודת',r['לפקודת'])}
    ${line('בנק',bankName(r['בנק']))}${line('סניף',String(r['סניף']).split('-').pop())}${line('מספר חשבון',r['מספר חשבון'])}
-   ${line('צפויה חשבונית',invoiceText(r))}${line('אמצעי תשלום',method(r['אמצעי תשלום']))}${line('חשבון משלם',methodAccount(r['אמצעי תשלום']))}${line('שולם בתאריך',heDate(r['שולם בתאריך']))}
+   ${line('צפויה חשבונית',invoiceText(r))}${line('אמצעי תשלום',method(r['אמצעי תשלום']))}${line('חשבון משלם',methodAccount(r['אמצעי תשלום']))}${dline('שולם בתאריך',r['שולם בתאריך'])}
    ${line('הערת מנהל',r['הערת מנהל'])}${line('תגובת מבקש',r['תגובת מבקש'])}${line('אישור חריג',r['אישור חריג'])}</dl>
-   ${r['קובץ מצורף']?`<div class="bar"><button class="p" data-view="${esc(r.ID)}">צפייה במסמך</button>${staff()||s==='בקשה'||s==='הערת מנהל'?`<button class="bad" data-detach="${esc(r.ID)}">מחיקת המסמך</button>`:''}</div>`:''}${actions}`);
+   ${r['קובץ מצורף']?`<div class="bar"><button class="p" data-view="${esc(r.ID)}">צפייה במסמך</button>${staff()||canEdit(r['פרוייקט'])&&(s==='בקשה'||s==='הערת מנהל')?`<button class="bad" data-detach="${esc(r.ID)}">מחיקת המסמך</button>`:''}</div>`:''}${actions}`);
 }
 
 const readFile=f=>new Promise((res,rej)=>{
@@ -479,7 +570,7 @@ const readFile=f=>new Promise((res,rej)=>{
 
 function form(src){
   const r={...src};
-  const active=D.projects.filter(p=>p['סטטוס']==='פעיל');
+  const active=D.projects.filter(p=>p['סטטוס']==='פעיל'&&canEdit(p.ID));
   const v=k=>esc(r[k]);
   panel(`<div class="bar"><h1>${r.ID?'עריכת דרישה':'דרישה חדשה'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
   ${r['סטטוס']==='הערת מנהל'?`<div class="warn">הערת המנהל: ${v('הערת מנהל')}</div>`:''}
@@ -592,7 +683,9 @@ function prjList(){
   const q=P.q.trim();
   return D.projects.filter(p=>(!P.status.length||P.status.includes(p['סטטוס']))&&(!P.owner.length||P.owner.includes(ownerEmail(p)))&&
     (!P.over||budgetText(p).over)&&(!q||String(p['שם פרוייקט']+' '+(p['הסבר']||'')).includes(q)))
-    .sort((a,b)=>String(a['שם פרוייקט']).localeCompare(String(b['שם פרוייקט']),'he'));
+    .sort((a,b)=>{const k=pref('prjview','cards')==='cards'?pref('prjsort','שם'):'שם';
+      const v=p=>k==='תקציב'?-(Number(p['תקציב מקורי'])||0):k==='נוצל'?-p.used:k==='ניצול'?-budgetText(p).pct:0;
+      return v(a)-v(b)||String(a['שם פרוייקט']).localeCompare(String(b['שם פרוייקט']),'he')});
 }
 function prjCard(p){
   const b=budgetText(p), a=p['תאריך התחלה'], z=p['תאריך סיום'], free=p['ללא תקרת תקציב']===true;
@@ -615,7 +708,7 @@ function prjBody(){
   if(!list.length)return '<div class="card">אין פרוייקטים בחתך שנבחר</div>';
   if(pref('prjview','cards')==='cards')return `<div class="grid">${list.map(prjCard).join('')}</div>`;
   const capped=list.filter(p=>p['ללא תקרת תקציב']!==true);
-  return `<div class="card wrap"><table><thead><tr><th>פרוייקט</th>${staff()?'<th class="hide-s">אחראי</th>':''}<th>סטטוס</th><th>תקציב</th><th>נוצל</th><th>יתרה</th><th>ניצול</th>${staff()?'<th class="hide-s">תזכורות</th>':''}<th></th></tr></thead><tbody>
+  return `<div class="card wrap"><table data-sort="prj"><thead><tr><th>פרוייקט</th>${staff()?'<th class="hide-s">אחראי</th>':''}<th>סטטוס</th><th>תקציב</th><th>נוצל</th><th>יתרה</th><th>ניצול</th>${staff()?'<th class="hide-s">תזכורות</th>':''}<th></th></tr></thead><tbody>
   ${list.map(p=>{const b=budgetText(p),free=p['ללא תקרת תקציב']===true;return `<tr><td><b>${esc(p['שם פרוייקט'])}</b></td>${staff()?`<td class="hide-s">${esc(ownerName(p))}</td>`:''}<td><span class="pill">${esc(p['סטטוס'])}</span></td>
    <td class="num">${free?'ללא תקרה':money(p['תקציב מקורי'])}</td><td class="num">${money(p.used)}</td><td class="num ${b.over?'over':''}">${free?'':money(b.left)}</td><td class="${b.over?'over':''}">${free?'':b.text}</td>
    ${staff()?`<td class="hide-s"><small>${prjSetText(p)}${customBadge(p)}</small></td>`:''}<td style="white-space:nowrap"><button data-list="${esc(p.ID)}">הדרישות</button> ${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</td></tr>`}).join('')}
@@ -628,6 +721,7 @@ function vPrj(){
   return `<div class="bar"><h1>פרוייקטים ותקציב</h1><span class="sp"></span><button data-do="prjcsv">ייצוא לאקסל</button>${staff()?'<button class="p" data-prj="">+ פרוייקט חדש</button>':''}</div>
   <div class="bar" style="position:relative;z-index:3"><div class="seg"><button data-pv="cards" class="${mode==='cards'?'on':''}">כרטיסים</button><button data-pv="list" class="${mode==='list'?'on':''}">רשימה</button></div>
    <input id="pq" placeholder="חיפוש פרוייקט" value="${esc(P.q)}">${multi('P.status','סטטוס',statuses.map(x=>[x,x]))}${staff()&&owners.length>1?multi('P.owner','אחראי',owners):''}
+   ${mode==='cards'?`<label class="opt">מיון <select id="prjsort">${opts(['שם','תקציב','נוצל','ניצול'],same,same,pref('prjsort','שם'))}</select></label>`:''}
    <label class="opt"><input type="checkbox" id="pover" ${P.over?'checked':''}> בחריגה בלבד</label></div>
   <div id="pbody">${prjBody()}</div>`;
 }
@@ -654,6 +748,9 @@ function projectForm(p){
      <div class="form">${SETS.map(k=>`<label>${k[1]}<input type="number" min="1" data-k="${k[0]}" value="${o[k[0]]===undefined?'':o[k[0]]}" placeholder="ברירת מחדל: ${all[k[0]]}"></label>`).join('')}
      <label>חסימה<select data-k="blocking"><option value="">ברירת מחדל (${all.blocking?'פעילה':'כבויה'})</option><option value="כן" ${o.blocking===true?'selected':''}>פעילה</option><option value="לא" ${o.blocking===false?'selected':''}>כבויה</option></select></label></div>
      <small style="color:var(--mute)">שדה ריק מקבל את ברירת המחדל.</small></fieldset>`})():''}
+   ${(()=>{const people=D.users.filter(u=>u.role===ROLE.DEPT);return `<fieldset class="w" style="border:1px solid var(--line);border-radius:12px;padding:12px"><legend>משתמשים מורשים לפרוייקט</legend>
+     <div class="checks">${people.map(u=>`<label class="opt"><span class="sp">${esc(u.name)}<span class="hd">${esc(u.email)}</span></span>${accessSelect(u.email,p.ID?accessOf(u.email,p.ID):'')}</label>`).join('')||'אין משתמשים בתפקיד מנהל מחלקה'}</div>
+     <small style="color:var(--mute)">האחראי מקבל תמיד הרשאת עריכה. ההנהלה רואה את כל הפרוייקטים.</small></fieldset>`})()}
    <button class="p w">שמירה</button></form>`);
   $('#pf').onsubmit=async e=>{e.preventDefault();const out={ID:p.ID};
     [...e.target.elements].forEach(x=>{if(x.name)out[x.name]=x.type==='checkbox'?x.checked:x.value});
@@ -662,8 +759,13 @@ function projectForm(p){
     const same_=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
     const changed=mgr()&&same_(set)!==same_((D.settings.byProject[p.ID])||{});
     const before=new Set(D.projects.map(x=>x.ID));
+    const access=readAccess(e.target);
+    const was={};D.users.filter(u=>u.role===ROLE.DEPT).forEach(u=>{const a=p.ID?accessOf(u.email,p.ID):'';if(a)was[u.email]=a});
+    const sorted=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
+    const permsChanged=sorted(access)!==sorted(was);
     if(!await act('project',out,'הפרוייקט נשמר'))return;
     const id=p.ID||(D.projects.find(x=>!before.has(x.ID))||{}).ID;
+    if(permsChanged&&id)await act('projectPerms',{ID:p.ID||id,access},'הפרוייקט וההרשאות נשמרו');
     if(changed&&id)await act('settings',{all:D.settings.all,byProject:{...D.settings.byProject,[id]:set}},'הפרוייקט והתזכורות נשמרו');
     $('#drawer').innerHTML=''};
 }
@@ -674,7 +776,24 @@ function reportRows(){
     return (!R.project.length||R.project.includes(r['פרוייקט']))&&(!R.status.length||R.status.includes(r['סטטוס']))&&(!R.method.length||R.method.includes(r['אמצעי תשלום']))&&
      (!R.from||(d&&d>=R.from))&&(!R.to||(d&&d<=R.to))}).sort((a,b)=>String(a[R.dateField]).localeCompare(String(b[R.dateField])));
 }
-const groupName=r=>R.group==='פרוייקט'?project(r['פרוייקט'])['שם פרוייקט']:R.group==='אמצעי תשלום'?(method(r['אמצעי תשלום'])||'לא נקבע'):R.group==='חשבון משלם'?(methodAccount(r['אמצעי תשלום'])||'ללא חשבון'):r[R.group]||'ללא';
+const GROUPS=['ללא','פרוייקט','סטטוס','ספק','אמצעי תשלום','חשבון משלם','איך לשלם','חודש עברי'];
+function groupOf(r,by,dateField){
+  if(by==='פרוייקט')return project(r['פרוייקט'])['שם פרוייקט']||'ללא';
+  if(by==='סטטוס')return r['סטטוס'];
+  if(by==='ספק')return r['שם ספק']||'ללא ספק';
+  if(by==='אמצעי תשלום')return method(r['אמצעי תשלום'])||'לא נקבע';
+  if(by==='חשבון משלם')return methodAccount(r['אמצעי תשלום'])||'ללא חשבון';
+  if(by==='איך לשלם')return r['איך לשלם?']||'לא צוין';
+  if(by==='חודש עברי')return hebMonth(r[dateField]);
+  return '';
+}
+// מחזיר [שם קבוצה, שורות]. חודשים לפי סדר הזמן, השאר לפי א-ב
+function grouped(rows,by,dateField){
+  const g=new Map();
+  rows.forEach(r=>{const k=groupOf(r,by,dateField);if(!g.has(k))g.set(k,[]);g.get(k).push(r)});
+  const first=a=>a.reduce((m,r)=>{const d=r[dateField]||'9';return d<m?d:m},'9');
+  return [...g].sort((a,b)=>by==='חודש עברי'?first(a[1]).localeCompare(first(b[1])):a[0].localeCompare(b[0],'he'));
+}
 const COLS=[['date','תאריך',r=>heDate(r[R.dateField])],['prj','פרוייקט',r=>project(r['פרוייקט'])['שם פרוייקט']],['desc','תיאור',r=>r['תיאור ההוצאה']],['sup','ספק',r=>r['שם ספק']],
  ['how','איך לשלם',r=>r['איך לשלם?']],['method','אמצעי תשלום',r=>method(r['אמצעי תשלום'])],['account','חשבון משלם',r=>methodAccount(r['אמצעי תשלום'])],
  ['bank','בנק',r=>r['בנק']],['branch','סניף',r=>String(r['סניף']).split('-').pop()],['acc','מספר חשבון',r=>r['מספר חשבון']],['status','סטטוס',r=>r['סטטוס']],
@@ -683,8 +802,7 @@ const REPDEF=['date','prj','sup','how','method','bank','branch','acc','status'];
 const repAll=()=>COLS.filter(c=>staff()||!['bank','branch','acc'].includes(c[0]));
 const repCols=()=>chosenCols('repcols',repAll(),REPDEF,['desc','amount']);
 function vRep(){
-  const rows=reportRows(), groups={};
-  rows.forEach(r=>(groups[groupName(r)]=groups[groupName(r)]||[]).push(r));
+  const rows=reportRows();
   const cols=repCols();
   const desc=[R.project.length?'פרוייקטים: '+R.project.map(id=>project(id)['שם פרוייקט']).join(', '):'כל הפרוייקטים',
     R.status.length?'סטטוס: '+R.status.join(', '):'כל הסטטוסים',R.method.length?'אמצעי תשלום: '+R.method.map(method).join(', '):'',(R.from||R.to)?R.dateField+': '+(heDate(R.from)||'…')+' – '+(heDate(R.to)||'…'):''].filter(Boolean).join(' | ');
@@ -695,24 +813,30 @@ function vRep(){
     <div class="bar">${multi('R.project','פרוייקט',projectItems())}${multi('R.status','סטטוס',statusItems())}${multi('R.method','אמצעי תשלום',methodItems())}${colPicker('repcols',repAll(),cols,['desc','amount'])}</div>
     <div class="bar"><select data-rs="dateField" aria-label="סוג תאריך">${opts(['תאריך הפעילות','נוצר בתאריך','שולם בתאריך'],same,same,R.dateField)}</select>
      מ- <input type="date" data-rs="from" value="${R.from}" aria-label="מתאריך"> עד <input type="date" data-rs="to" value="${R.to}" aria-label="עד תאריך">
-     קיבוץ לפי <select data-rs="group">${opts(['פרוייקט','סטטוס','שם ספק','אמצעי תשלום','חשבון משלם'],same,same,R.group)}</select></div></div>
+     קיבוץ לפי <select data-rs="group">${opts(GROUPS,same,same,R.group)}</select></div></div>
   <div class="printhead"><h1>דוח דרישות תשלום</h1><div>${esc(desc)} | הופק ${new Date().toLocaleDateString('he-IL')}</div></div>
-  <div class="card wrap"><table><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>
-  ${Object.keys(groups).sort().map(g=>`<tr class="sum"><td colspan="${cols.length-1}">${esc(g)} (${groups[g].length})</td><td class="num">${money(sum(groups[g]))}</td></tr>`+
-    groups[g].map(r=>`<tr>${cols.map(c=>`<td class="${c[0]==='amount'?'num':''}">${c[0]==='amount'?money(c[2](r)):esc(c[2](r))}</td>`).join('')}</tr>`).join('')).join('')}
+  <div class="card wrap"><table data-sort="rep"><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>
+  ${grouped(rows,R.group,R.dateField).map(([g,list])=>(R.group==='ללא'?'':`<tr class="sum grp"><td colspan="${cols.length-1}">${esc(g)} (${list.length})</td><td class="num">${money(sum(list))}</td></tr>`)+
+    list.map(r=>`<tr data-id="${esc(r.ID)}">${cols.map(c=>`<td class="${c[0]==='amount'?'num':''}">${c[0]==='amount'?money(c[2](r)):c[0]==='date'?dateBoth(r[R.dateField]):c[0]==='paid'?dateBoth(r['שולם בתאריך']):esc(c[2](r))}</td>`).join('')}</tr>`).join('')).join('')}
   <tr class="sum"><td colspan="${cols.length-1}">סה״כ (${rows.length})</td><td class="num">${money(sum(rows))}</td></tr></tbody></table></div>`;
 }
 function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
 function csv(){
   const cols=repCols();
-  toCSV('דוח דרישות.csv',cols.map(c=>c[1]),reportRows().map(r=>cols.map(c=>c[2](r))));
+  const order=[...document.querySelectorAll('table[data-sort=rep] tr[data-id]')].map(x=>x.dataset.id);
+  const rows=reportRows().sort((a,b)=>order.indexOf(a.ID)-order.indexOf(b.ID));
+  const heb={date:r=>hebDate(r[R.dateField]),paid:r=>hebDate(r['שולם בתאריך'])};
+  toCSV('דוח דרישות.csv',cols.flatMap(c=>heb[c[0]]?[c[1],c[1]+' עברי']:[c[1]]),rows.map(r=>cols.flatMap(c=>heb[c[0]]?[c[2](r),heb[c[0]](r)]:[c[2](r)])));
 }
 
 /* ---------- משתמשים ---------- */
 const permsOf=email=>D.perms.filter(x=>String(x['משתמש']).trim().toLowerCase()===email).map(x=>x['פרוייקט']).filter(id=>project(id).ID);
+const accessOf=(email,pid)=>{const x=D.perms.find(x=>x['פרוייקט']===pid&&String(x['משתמש']).trim().toLowerCase()===email);return x?(x['סוג']==='צפייה'?'view':'edit'):''};
+const accessSelect=(key,cur)=>`<select data-acs="${esc(key)}">${opts([['','ללא'],['edit','עריכה'],['view','צפייה']],x=>x[0],x=>x[1],cur)}</select>`;
+const readAccess=box=>{const o={};box.querySelectorAll('[data-acs]').forEach(i=>{if(i.value)o[i.dataset.acs]=i.value});return o};
 function userRows(){
   return D.users.filter(u=>!uq||[u.name,u.email,u.role,...permsOf(u.email).map(id=>project(id)['שם פרוייקט'])].join(' ').includes(uq)).map(u=>{
-    const names=permsOf(u.email).map(id=>project(id)['שם פרוייקט']);
+    const names=[...new Set(permsOf(u.email))].map(id=>project(id)['שם פרוייקט']+(accessOf(u.email,id)==='view'?' (צפייה)':''));
     const list=u.role!==ROLE.DEPT?'<span class="pill s2">כל הפרוייקטים</span>':
       names.slice(0,3).map(n=>`<span class="pill">${esc(n)}</span>`).join(' ')+(names.length>3?` <span class="pill s4" title="${esc(names.slice(3).join(', '))}">+${names.length-3}</span>`:'')||'ללא';
     return `<tr class="row" data-user="${esc(u.email)}"><td><b>${esc(u.name)}</b></td><td dir="ltr" class="hide-s">${esc(u.email)}</td><td>${esc(u.role)}</td><td>${list}</td><td><button data-user="${esc(u.email)}">עריכה</button></td></tr>`}).join('')
@@ -721,36 +845,37 @@ function userRows(){
 function vUsr(){
   return `<div class="bar"><h1>משתמשים והרשאות</h1><span class="sp"></span>${mgr()?'<button class="p" data-user="">+ משתמש חדש</button>':''}</div>
   <div class="bar"><input id="uq" placeholder="חיפוש לפי שם, דואר או פרוייקט" value="${esc(uq)}" style="width:min(360px,100%)"></div>
-  <div class="card wrap"><table><thead><tr><th>שם</th><th class="hide-s">דואר</th><th>תפקיד</th><th>פרוייקטים מורשים</th><th></th></tr></thead><tbody id="urows">${userRows()}</tbody></table></div>`;
+  <div class="card wrap"><table data-sort="usr"><thead><tr><th>שם</th><th class="hide-s">דואר</th><th>תפקיד</th><th>פרוייקטים מורשים</th><th></th></tr></thead><tbody id="urows">${userRows()}</tbody></table></div>`;
 }
 function userForm(email){
   const u=D.users.find(x=>x.email===email)||{name:'',email:'',role:ROLE.DEPT};
-  const has=permsOf(u.email), off=mgr()?'':'disabled';
+  const off=mgr()?'':'disabled';
   panel(`<div class="bar"><h1>${email?'עריכת משתמש':'משתמש חדש'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
   <form id="uf" class="form">
    <label class="w">שם<input name="name" required value="${esc(u.name)}" ${off}></label>
    <label class="w">דואר (חשבון Google)<input name="email" type="email" dir="ltr" required value="${esc(u.email)}" ${off}></label>
    <label class="w">תפקיד<select name="role" ${off}>${opts([ROLE.DEPT,ROLE.BOOK,ROLE.MGR],same,same,u.role)}</select></label>
-   <div class="w" id="perms"><b>פרוייקטים מורשים (<span id="pcount">${has.length}</span>)</b>
-     <div class="bar" style="margin:8px 0"><input id="pfind" placeholder="חיפוש פרוייקט" aria-label="חיפוש פרוייקט" class="sp"><button type="button" data-all="1">בחירת המוצגים</button><button type="button" data-all="0">ניקוי</button></div>
-     <div class="checks">${D.projects.map(p=>`<label class="opt"><input type="checkbox" name="prj" value="${esc(p.ID)}" ${has.includes(p.ID)?'checked':''}> <span class="sp">${esc(p['שם פרוייקט'])}</span><span class="pill">${esc(p['סטטוס'])}</span></label>`).join('')}</div></div>
+   <div class="w" id="perms"><b>הרשאות לפרוייקטים (<span id="pcount">0</span>)</b>
+     <div class="bar" style="margin:8px 0"><input id="pfind" placeholder="חיפוש פרוייקט" aria-label="חיפוש פרוייקט" class="sp">
+       <span>למוצגים:</span><button type="button" data-all="edit">עריכה</button><button type="button" data-all="view">צפייה</button><button type="button" data-all="">ללא</button></div>
+     <div class="checks">${D.projects.map(p=>`<label class="opt"><span class="sp">${esc(p['שם פרוייקט'])}</span><span class="pill">${esc(p['סטטוס'])}</span>${accessSelect(p.ID,accessOf(u.email,p.ID))}</label>`).join('')}</div></div>
    <button class="p w">שמירה</button></form>
    ${mgr()&&email&&email!==D.me.email?`<button class="bad" data-deluser="${esc(email)}">מחיקת המשתמש</button>`:''}`);
   const f=$('#uf');
   const sync=()=>{
     $('#perms').style.display=f.elements.role.value===ROLE.DEPT?'':'none';
-    $('#pcount').textContent=f.querySelectorAll('[name=prj]:checked').length;
+    $('#pcount').textContent=Object.keys(readAccess(f)).length;
   };
   f.onchange=sync; sync();
   $('#pfind').oninput=e=>f.querySelectorAll('.checks label').forEach(l=>l.style.display=l.textContent.includes(e.target.value.trim())?'':'none');
   f.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{
-    f.querySelectorAll('.checks label').forEach(l=>{if(b.dataset.all==='0'||l.style.display!=='none')l.firstElementChild.checked=b.dataset.all==='1'});sync()});
+    f.querySelectorAll('.checks label').forEach(l=>{if(l.style.display!=='none')l.querySelector('select').value=b.dataset.all});sync()});
   f.onsubmit=async e=>{
     e.preventDefault();
-    const projects=[...f.querySelectorAll('[name=prj]:checked')].map(x=>x.value), el=f.elements;
+    const access=readAccess(f), el=f.elements;
     const dept=el.role.value===ROLE.DEPT;
-    const ok=mgr()?await act('user',{orig:email,name:el.name.value,email:el.email.value,role:el.role.value,projects:dept?projects:null},'המשתמש נשמר')
-      :await act('perms',{email,projects},'ההרשאות נשמרו');
+    const ok=mgr()?await act('user',{orig:email,name:el.name.value,email:el.email.value,role:el.role.value,access:dept?access:null},'המשתמש נשמר')
+      :await act('perms',{email,access},'ההרשאות נשמרו');
     if(ok)$('#drawer').innerHTML='';
   };
 }
@@ -780,7 +905,7 @@ function vSup(){
   return `<div class="bar"><h1>ספקים</h1><span class="sp"></span><button class="p" data-supplier="">+ ספק חדש</button></div>
   <div class="bar" style="position:relative;z-index:3"><input id="sq" placeholder="חיפוש לפי שם או מספר" value="${esc(sq)}" style="width:min(360px,100%)">
    <details class="ms" data-ms="supcols"><summary>עמודות (${cols.length})</summary><div class="pop">${SUPCOLS.map(c=>`<label class="opt"><input type="checkbox" data-col="${c[0]}" data-set="supcols" ${cols.includes(c)?'checked':''}> ${c[1]}</label>`).join('')}</div></details></div>
-  <div class="card wrap"><table><thead><tr><th>שם ספק</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th></th><th></th></tr></thead><tbody id="srows">${supRows()}</tbody></table></div>`;
+  <div class="card wrap"><table data-sort="sup"><thead><tr><th>שם ספק</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th></th><th></th></tr></thead><tbody id="srows">${supRows()}</tbody></table></div>`;
 }
 function supplierForm(id){
   const x=(supplier(id)||{}).row||{}, v=k=>esc(x[k]);
@@ -829,7 +954,7 @@ function vAcc(){
     <label>לפרוייקט בלי חשבון ברירת מחדל${accSel('fallback',def.fallback,'לא נקבע')}</label>
     <div class="w"><button class="p">שמירת ברירות המחדל</button></div></form></section>
   <section class="card wrap"><h2>כללים מיוחדים (גוברים על ברירת המחדל)</h2>
-   <table><thead><tr><th>פרוייקט</th><th>איך לשלם</th><th>חשבונית</th><th>אמצעי תשלום</th><th></th></tr></thead><tbody>
+   <table data-sort="rules"><thead><tr><th>פרוייקט</th><th>איך לשלם</th><th>חשבונית</th><th>אמצעי תשלום</th><th></th></tr></thead><tbody>
     ${rules.map(x=>`<tr><td>${x['פרוייקט']?esc(project(x['פרוייקט'])['שם פרוייקט']):'הכל'}</td><td>${esc(x['איך לשלם']||'הכל')}</td><td>${esc(x['חשבונית']||'הכל')}</td><td>${esc(method(x['אמצעי תשלום']))}</td><td><button class="bad" data-delrule="${esc(x.ID)}">מחיקה</button></td></tr>`).join('')||'<tr><td colspan="5">אין כללים מיוחדים</td></tr>'}
    </tbody></table>
    <form id="rulef" class="form" style="margin-top:14px">
@@ -885,7 +1010,7 @@ function vSet(){
     <label>חסימת פרוייקט וספק${blk(all.blocking,false)}</label></div>
     <p>חסימה מונעת דרישות ותשלומים נוספים לפרוייקט ולספק, עד להשלמת המסמך או אישור חריג של המנהל.</p></section>
   <section class="card wrap"><h2>הגדרות שונות לפרוייקט</h2><div>שדה ריק מקבל את ברירת המחדל.</div>
-    <table><thead><tr><th>פרוייקט</th>${SETS.map(k=>`<th>${k[1]}</th>`).join('')}<th>חסימה</th></tr></thead><tbody>
+    <table data-sort="set"><thead><tr><th>פרוייקט</th>${SETS.map(k=>`<th>${k[1]}</th>`).join('')}<th>חסימה</th></tr></thead><tbody>
     ${D.projects.map(p=>{const o=per[p.ID]||{};return `<tr data-row="${esc(p.ID)}"><td>${esc(p['שם פרוייקט'])}</td>${SETS.map(k=>`<td>${num(p.ID,k[0],o[k[0]],all[k[0]])}</td>`).join('')}<td>${blk(o.blocking,true)}</td></tr>`}).join('')}
     </tbody></table></section>
   <div><button class="p">שמירת ההגדרות</button></div></form>`;
@@ -983,7 +1108,15 @@ document.addEventListener('click',async e=>{
   else if(d.do==='refresh'){D=await call('load');render();toast('עודכן')}
   else if(d.do==='logout'){await call('logout');try{localStorage.removeItem('pay_token')}catch(x){}token=null;D=null;if(EXT&&window.google&&window.google.accounts)google.accounts.id.disableAutoSelect();login()}
 });
-document.addEventListener('input',e=>{const t=e.target;
+function hebHints(){
+  document.querySelectorAll('input[type=date]').forEach(i=>{
+    let n=i.nextElementSibling;
+    if(!n||!n.classList.contains('hd')){n=document.createElement('span');n.className='hd';i.after(n)}
+    const v=hebDate(i.value);if(n.textContent!==v)n.textContent=v;
+  });
+}
+new MutationObserver(hebHints).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('input',e=>{const t=e.target;if(t.type==='date')hebHints();
   if(t.id==='q'){F.q=t.value;$('#rows').innerHTML=reqRows()}
   else if(t.id==='pq'){P.q=t.value;$('#pbody').innerHTML=prjBody()}
   else if(t.id==='sq'){sq=t.value.trim();$('#srows').innerHTML=supRows()}
@@ -996,6 +1129,8 @@ document.addEventListener('change',async e=>{
   if(d.col){const c=({supcols:supCols,reqcols:reqCols,repcols:repCols})[d.set]().map(x=>x[0]);savePref(d.set,t.checked?c.concat(d.col):c.filter(x=>x!==d.col));render()}
   else if(d.selall!==undefined){filtered().filter(selectable).forEach(r=>t.checked?sel.add(r.ID):sel.delete(r.ID));$('#rows').innerHTML=reqRows();$('#bulk').innerHTML=bulkButtons()}
   else if(t.id==='method'&&open&&open.id){await act('method',{ID:open.id,method:t.value},'אמצעי התשלום עודכן')}
+  else if(t.id==='reqgroup'){savePref('reqgroup',t.value);render()}
+  else if(t.id==='prjsort'){savePref('prjsort',t.value);render()}
   else if(t.id==='pover'){P.over=t.checked;render()}
   else if(d.mk){const o=store(d.mk),k=d.mk.slice(2);o[k]=t.checked?o[k].concat(t.value):o[k].filter(x=>x!==t.value);render()}
   else if(d.rs){R[d.rs]=t.value;render()}
