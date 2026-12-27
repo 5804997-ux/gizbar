@@ -145,6 +145,9 @@ button.clip svg{width:18px;height:18px;fill:none;stroke:var(--brand);stroke-widt
 nav button .bi{margin:0}
 #saving{position:fixed;inset:0;z-index:20;background:rgba(30,25,80,.45);display:none;place-items:center}
 #saving.on{display:grid}
+#bgsave{position:fixed;bottom:16px;left:16px;z-index:19;background:var(--brand);color:#fff;border-radius:30px;padding:8px 18px;display:none}
+#bgsave.on{display:block}
+@media print{#bgsave{display:none!important}}
 #saving>div{background:#fff;border-radius:22px;padding:30px 46px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 20px 60px rgba(30,25,90,.4)}
 #saving i{width:58px;height:58px;border-radius:50%;border:7px solid #e4e3fb;border-top-color:var(--brand);animation:spin .8s linear infinite}
 #saving b{font-size:24px}#saving span{color:var(--mute)}
@@ -162,6 +165,7 @@ tr.grp td{font-weight:700;background:#eceafd}
 </head>
 <body>
 <div id="busy"></div>
+<div id="bgsave" role="status">שומר ברקע…</div>
 <div id="saving" role="alert" aria-live="assertive"><div><i></i><b>שומר...</b><span>נא להמתין, אין לסגור את הדף</span></div></div>
 <div id="app"></div>
 <div id="viewer"></div>
@@ -254,9 +258,41 @@ async function call(action,p){
   try{return await run('api',token,action,p)}
   finally{if(write&&!--saving)$('#saving').classList.remove('on')}
 }
+/* שמירה ברקע: המסך מתעדכן מיד, והשרת מקבל את השינויים לפי הסדר */
+let chain=Promise.resolve(), pending=0;
+const bgMark=()=>$('#bgsave').classList.toggle('on',pending>0);
+function bg(action,p,apply,msg){
+  apply(); render(); pending++; bgMark();
+  const t0=Date.now();
+  chain=chain.then(async()=>{
+    try{
+      const res=await run('api',token,action,p);
+      if(--pending===0){
+        if(res.partial){D.users=res.users;D.perms=res.perms}else D=res;
+        if(view==='usr'||view==='prj')render();
+        toast(msg+' ('+Math.round((Date.now()-t0)/1000)+' שנ׳)');
+      }
+    }catch(e){
+      pending--;
+      if(D){try{D=await run('api',token,'load');render()}catch(x){}
+        toast('השמירה נכשלה, השינוי לא נשמר: '+String(e.message||e).replace(/^Error:\s*/,''))}
+    }
+    bgMark();
+  });
+}
+window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=''}});
+// עדכון מקומי של הרשאות, עד לתשובת השרת
+function localPerms(match,rows){D.perms=D.perms.filter(x=>!match(x)).concat(rows)}
+const permRow=(pid,email,a)=>({'פרוייקט':pid,'משתמש':email,'סוג':a==='view'?'צפייה':'עריכה'});
+const userPerms=(email,access)=>localPerms(x=>String(x['משתמש']).trim().toLowerCase()===email,Object.entries(access).map(([pid,a])=>permRow(pid,email,a)));
+
 async function act(action,p,msg){
   if(act.busy)return; act.busy=true;
-  try{D=await call(action,p);if(msg)toast(msg);render();return true}
+  try{
+    if(pending){$('#saving').classList.add('on');await chain;$('#saving').classList.remove('on')}
+    const res=await call(action,p);
+    if(res.partial){D.users=res.users;D.perms=res.perms}else D=res;
+    if(msg)toast(msg);render();return true}
   catch(e){return false}
   finally{act.busy=false}
 }
@@ -749,7 +785,7 @@ function projectForm(p){
   panel(`<div class="bar"><h1>${p.ID?'עריכת פרוייקט':'פרוייקט חדש'}</h1><span class="sp"></span><button data-do="close">ביטול</button></div>
   <form id="pf" class="form">
    <label class="w">שם הפרוייקט<input name="שם פרוייקט" required value="${v('שם פרוייקט')}"></label>
-   <label class="w">אחראי<select name="אחראי" required>${opts(D.users,u=>u.email,u=>u.name+' ('+u.email+')',String(p['אחראי']||'').trim().toLowerCase(),'בחירה')}</select></label>
+   <label class="w">אחראי<select name="אחראי">${opts(D.users,u=>u.email,u=>u.name+' ('+u.email+')',String(p['אחראי']||'').trim().toLowerCase(),'ללא אחראי')}</select></label>
    <label>תקציב (₪)<input name="תקציב מקורי" type="number" min="0" value="${v('תקציב מקורי')}"></label>
    <label>סטטוס<select name="סטטוס">${opts(['פעיל','לא פעיל','לצפייה בלבד'],same,same,p['סטטוס']||'פעיל')}</select></label>
    <label>תאריך התחלה<input name="תאריך התחלה" type="date" value="${v('תאריך התחלה')}"></label>
@@ -765,6 +801,8 @@ function projectForm(p){
      <div class="checks">${people.map(u=>`<label class="opt"><span class="sp">${esc(u.name)}<span class="hd">${esc(u.email)}</span></span>${accessSelect(u.email,p.ID?accessOf(u.email,p.ID):'')}</label>`).join('')||'אין משתמשים בתפקיד מנהל מחלקה'}</div>
      <small style="color:var(--mute)">האחראי מקבל תמיד הרשאת עריכה. ההנהלה רואה את כל הפרוייקטים.</small></fieldset>`})()}
    <button class="p w">שמירה</button></form>`);
+  const snap=()=>JSON.stringify([...$('#pf').elements].filter(x=>x.name).map(x=>x.type==='checkbox'?x.checked:x.value));
+  const atOpen=snap();
   $('#pf').onsubmit=async e=>{e.preventDefault();const out={ID:p.ID};
     [...e.target.elements].forEach(x=>{if(x.name)out[x.name]=x.type==='checkbox'?x.checked:x.value});
     const set={};
@@ -776,9 +814,13 @@ function projectForm(p){
     const was={};D.users.filter(u=>u.role===ROLE.DEPT).forEach(u=>{const a=p.ID?accessOf(u.email,p.ID):'';if(a)was[u.email]=a});
     const sorted=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
     const permsChanged=sorted(access)!==sorted(was);
+    if(p.ID&&!changed&&snap()===atOpen){
+      if(permsChanged)bg('projectPerms',{ID:p.ID,access},()=>localPerms(x=>x['פרוייקט']===p.ID,Object.entries(access).map(([m,a])=>permRow(p.ID,m,a))),'ההרשאות נשמרו');
+      $('#drawer').innerHTML='';return;
+    }
+    if(permsChanged)out.access=access;
     if(!await act('project',out,'הפרוייקט נשמר'))return;
     const id=p.ID||(D.projects.find(x=>!before.has(x.ID))||{}).ID;
-    if(permsChanged&&id)await act('projectPerms',{ID:p.ID||id,access},'הפרוייקט וההרשאות נשמרו');
     if(changed&&id)await act('settings',{all:D.settings.all,byProject:{...D.settings.byProject,[id]:set}},'הפרוייקט והתזכורות נשמרו');
     $('#drawer').innerHTML=''};
 }
@@ -887,9 +929,15 @@ function userForm(email){
     e.preventDefault();
     const access=readAccess(f), el=f.elements;
     const dept=el.role.value===ROLE.DEPT;
-    const ok=mgr()?await act('user',{orig:email,name:el.name.value,email:el.email.value,role:el.role.value,access:dept?access:null},'המשתמש נשמר')
-      :await act('perms',{email,access},'ההרשאות נשמרו');
-    if(ok)$('#drawer').innerHTML='';
+    if(!mgr()){bg('perms',{email,access},()=>userPerms(email,access),'ההרשאות נשמרו');$('#drawer').innerHTML='';return}
+    const data={orig:email,name:el.name.value,email:el.email.value,role:el.role.value,access:dept?access:null};
+    const mail=el.email.value.trim().toLowerCase();
+    // משתמש קיים בלי שינוי כתובת: שמירה ברקע. משתמש חדש או שינוי כתובת: ממתינים לבדיקת השרת
+    if(email&&mail===email){
+      bg('user',data,()=>{Object.assign(D.users.find(x=>x.email===email),{name:data.name||email,role:data.role});if(dept)userPerms(email,access)},'המשתמש נשמר');
+      $('#drawer').innerHTML='';return;
+    }
+    if(await act('user',data,'המשתמש נשמר'))$('#drawer').innerHTML='';
   };
 }
 
@@ -1178,8 +1226,8 @@ document.addEventListener('click',async e=>{
   else if(d.do==='print')window.print();
   else if(d.do==='csv')csv();
   else if(d.do==='prjcsv')prjCSV();
-  else if(d.do==='refresh'){D=await call('load');render();toast('עודכן')}
-  else if(d.do==='logout'){await call('logout');try{localStorage.removeItem('pay_token')}catch(x){}token=null;D=null;if(EXT&&window.google&&window.google.accounts)google.accounts.id.disableAutoSelect();login()}
+  else if(d.do==='refresh'){await chain;D=await call('load');render();toast('עודכן')}
+  else if(d.do==='logout'){await chain;await call('logout');try{localStorage.removeItem('pay_token')}catch(x){}token=null;D=null;if(EXT&&window.google&&window.google.accounts)google.accounts.id.disableAutoSelect();login()}
 });
 function hebHints(){
   document.querySelectorAll('input[type=date]').forEach(i=>{
