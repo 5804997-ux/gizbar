@@ -1,5 +1,4 @@
 window.CONFIG = {
-  // paste between the quotes:
-  API: 'PASTE_APP_URL_HERE',          // the Apps Script web app address, ends with /exec
-  CLIENT_ID: 'PASTE_CLIENT_ID_HERE'   // ends with .apps.googleusercontent.com
+  API: 'https://script.google.com/macros/s/AKfycbyjZPbYznn9ve2koSXbfdfHNUt-yVaYT0Cl_vHw0YZRJ_1DnusyScudLJ0cuwOMPIwc/exec',
+  CLIENT_ID: '905524074731-ug0ee317rno9cckd25lgh3j96nn4e627.apps.googleusercontent.com'
 };
