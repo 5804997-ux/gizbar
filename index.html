@@ -504,27 +504,32 @@ const unreported=()=>{const from=addDay(today(),-paidDays);
 function paidButton(){
   if(!staff()||!D.mail&&mgr())return '';
   const n=unreported().length;
-  return n?`<button type="button" data-do="paidsum">שליחת סיכום תשלומים לאחראים (${n})</button>`:'';
+  return n?`<button type="button" data-do="paidsum">שליחת סיכום תשלומים (${n})</button>`:'';
 }
-function ownersFor(pid){
-  const cfg=(D.mail&&D.mail.mails.paidSum)||{}, known=e=>(D.users||[]).some(u=>u.email===e);
-  const list=[String(project(pid)['אחראי']||'').trim().toLowerCase()];
-  if(cfg.toEditors)D.perms.filter(x=>x['פרוייקט']===pid&&x['סוג']!=='צפייה').forEach(x=>list.push(String(x['משתמש']).trim().toLowerCase()));
-  return [...new Set(list)].filter(e=>e&&known(e));
+// אותם נמענים שהשרת ישלח אליהם, לפי ההגדרה במסך המיילים
+function paidTo(r){
+  const to=D.paidTo||{groups:['owner'],emails:[]}, has=g=>to.groups.includes(g);
+  const low=v=>String(v||'').trim().toLowerCase(), known=e=>(D.users||[]).some(u=>u.email===e);
+  const owner=low(project(r['פרוייקט'])['אחראי']), by=low(r['הוגש על ידי']), list=[];
+  if(has('owner'))list.push(owner);
+  if(has('editors'))D.perms.filter(x=>x['פרוייקט']===r['פרוייקט']&&x['סוג']!=='צפייה').forEach(x=>list.push(low(x['משתמש'])));
+  if(has('submitter'))list.push(known(by)?by:owner);
+  (D.users||[]).forEach(u=>{if((has('manager')&&u.role===ROLE.MGR)||(has('books')&&u.role===ROLE.BOOK))list.push(u.email)});
+  return [...new Set([...list.filter(e=>e&&known(e)),...to.emails])];
 }
 function paidPanel(skip=new Set()){
   const list=unreported(), by={}, none=[];
-  list.forEach(r=>{const o=ownersFor(r['פרוייקט']);if(!o.length)none.push(r);o.forEach(e=>(by[e]=by[e]||[]).push(r))});
+  list.forEach(r=>{const o=paidTo(r);if(!o.length)none.push(r);o.forEach(e=>(by[e]=by[e]||[]).push(r))});
   const item=(r,box)=>`<label class="opt item">${box?`<input type="checkbox" data-paid="${esc(r.ID)}" ${skip.has(r.ID)?'':'checked'}>`:''}<span class="sp">${esc(r['תיאור ההוצאה'])}<br><small>${esc(project(r['פרוייקט'])['שם פרוייקט'])} · ${esc(r['שם ספק'])} · שולם ${heDate(r['שולם בתאריך'])}</small></span><span class="num">${money(r['סכום'])}</span></label>`;
-  panel(`<div class="bar"><h1>סיכום תשלומים לאחראים</h1><span class="sp"></span><button data-do="close">סגירה</button></div>
+  panel(`<div class="bar"><h1>סיכום תשלומים</h1><span class="sp"></span><button data-do="close">סגירה</button></div>
   <label class="opt">תשלומים שבוצעו ב- <select id="pdays">${opts([3,7,14,30,60],same,x=>x+' הימים האחרונים',paidDays)}</select></label>
-  <small>מופיעים רק תשלומים שעדיין לא דווחו. כל אחראי יקבל מייל אחד.</small>
-  ${Object.entries(by).map(([e,rows])=>`<h2>${esc(D.users.find(u=>u.email===e).name)} <small>${rows.length} תשלומים · ${money(sum(rows))}</small></h2>${rows.map(r=>item(r,true)).join('')}`).join('')||'<div>אין תשלומים לשליחה.</div>'}
-  ${none.length?`<div class="warn">${none.length} תשלומים בפרוייקטים בלי אחראי, ולא יישלחו. אפשר להגדיר אחראי בעריכת הפרוייקט.</div>${none.map(r=>item(r,false)).join('')}`:''}
+  <small>מופיעים רק תשלומים שעדיין לא דווחו. כל נמען יקבל מייל אחד. את הנמענים קובעים במסך המיילים.</small>
+  ${Object.entries(by).map(([e,rows])=>`<h2>${esc((D.users.find(u=>u.email===e)||{}).name||e)} <small>${rows.length} תשלומים · ${money(sum(rows))}</small></h2>${rows.map(r=>item(r,true)).join('')}`).join('')||'<div>אין תשלומים לשליחה.</div>'}
+  ${none.length?`<div class="warn">${none.length} תשלומים בלי נמען, ולא יישלחו. אפשר להגדיר אחראי בעריכת הפרוייקט, או נמענים במסך המיילים.</div>${none.map(r=>item(r,false)).join('')}`:''}
   <button class="p" id="psend">שליחה</button><button id="pmark">סימון כדווחו, בלי לשלוח</button>`);
   const chosen=()=>[...new Set([...document.querySelectorAll('[data-paid]:checked')].map(x=>x.dataset.paid))];
   const emails=()=>Object.entries(by).filter(([e,rows])=>rows.some(r=>chosen().includes(r.ID))).length;
-  const refresh=()=>{const n=emails();$('#psend').textContent=n?'שליחה ל-'+n+' אחראים':'לא נבחרו תשלומים';$('#psend').disabled=$('#pmark').disabled=!n};
+  const refresh=()=>{const n=emails();$('#psend').textContent=n?'שליחה ל-'+n+' נמענים':'לא נבחרו תשלומים';$('#psend').disabled=$('#pmark').disabled=!n};
   refresh();
   $('#pdays').onchange=e=>{paidDays=Number(e.target.value);paidPanel(skip);};
   document.querySelectorAll('[data-paid]').forEach(box=>box.onchange=()=>{
@@ -1244,13 +1249,25 @@ const MAILINFO={
  missing:['חשבוניות חסרות','לאחראי הפרוייקט'],late:['חשבוניות חסרות באיחור','למנהל על'],pending:['ממתינות לאישור','למנהל על'],
  awaitPay:['מאושרות וטרם שולמו','להנהלת החשבונות'],reply:['הערות מנהל שלא נענו','לאחראי הפרוייקט'],
  newReq:['הוגשה דרישה (או נענתה הערה)','למנהל על'],approved:['דרישה אושרה','למגיש'],rejected:['דרישה נדחתה','למגיש'],
- note:['הוחזרה עם הערה','למגיש'],toPay:['אושרה וממתינה לתשלום','להנהלת החשבונות'],paidSum:['תשלומים שבוצעו','לאחראי הפרוייקט']};
+ note:['הוחזרה עם הערה','למגיש'],toPay:['אושרה וממתינה לתשלום','להנהלת החשבונות'],paidSum:['תשלומים שבוצעו']};
 const FIELDNAMES=[['project','פרוייקט'],['desc','תיאור'],['supplier','ספק'],['amount','סכום'],['date','תאריך הפעילות'],['paid','תאריך התשלום'],['days','ימים מהתשלום'],['note','הערת מנהל']];
 const DAYNAMES=['ראשון','שני','שלישי','רביעי','חמישי'];
+const TOGROUPS=[['owner','אחראי הפרוייקט'],['editors','בעלי הרשאת עריכה בפרוייקט'],['submitter','מגיש הדרישה'],['manager','מנהל על'],['books','הנהלת חשבונות']];
+const toText=m=>{const a=TOGROUPS.filter(g=>m.to.groups.includes(g[0])).map(g=>g[1]);
+  m.to.emails.forEach(e=>a.push(((D.users.find(u=>u.email===e))||{}).name||e));
+  return a.length>3?a.slice(0,3).join(', ')+' ועוד '+(a.length-3):a.join(', ')||'לא נבחרו נמענים'};
+function toBox(m){
+  const others=m.to.emails.filter(e=>!D.users.some(u=>u.email===e));
+  return `<fieldset class="w" style="border:1px solid var(--line);border-radius:12px;padding:12px"><legend>למי לשלוח</legend>
+   <div class="bar">${TOGROUPS.map(g=>`<label class="opt"><input type="checkbox" data-group value="${g[0]}" ${m.to.groups.includes(g[0])?'checked':''}> ${g[1]}</label>`).join('')}</div>
+   <details><summary style="cursor:pointer;color:var(--brand)">אנשים מסוימים</summary><div class="bar">${D.users.map(u=>`<label class="opt"><input type="checkbox" data-person value="${esc(u.email)}" ${m.to.emails.includes(u.email)?'checked':''}> ${esc(u.name)}</label>`).join('')}</div></details>
+   <label>כתובות נוספות (מופרדות בפסיק)<input data-f="extra" dir="ltr" value="${esc(others.join(', '))}"></label>
+   <small>נמען שנבחר בשמו או בכתובתו מקבל את כל השורות, מכל הפרוייקטים.</small></fieldset>`;
+}
 const HOURS=[6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
 const schedText=m=>(m.weekly?'פעם בשבוע':'כל יום')+' · '+(m.days.map(d=>DAYNAMES[d]).join(', ')||'ללא יום')+' · '+m.hour+':00';
 function mailRow(k){
-  const m=D.mail.mails[k], [name,to]=MAILINFO[k];
+  const m=D.mail.mails[k], [name]=MAILINFO[k];
   const check=(f,label,on)=>`<label class="opt"><input type="checkbox" data-f="${f}" ${on?'checked':''}> ${label}</label>`;
   const when=m.days===undefined?'':`
      <div class="bar w"><label class="opt">תדירות <select data-f="weekly"><option value="1" ${m.weekly?'selected':''}>פעם בשבוע</option><option value="" ${m.weekly?'':'selected'}>כל יום חול</option></select></label>
@@ -1258,17 +1275,17 @@ function mailRow(k){
      <div class="bar w"><span>ימים:</span>${DAYNAMES.map((d,i)=>`<label class="opt"><input type="checkbox" data-day value="${i}" ${m.days.includes(i)?'checked':''}> ${d}</label>`).join('')}</div>
      <div class="w">${check('skipHolidays','לדלג על חגים, ערבי חג וחול המועד (יידחה ליום החול הבא)',m.skipHolidays)}</div>`;
   return `<div data-mail="${k}" style="border-bottom:1px solid var(--line);padding:12px 0">
-   <div class="bar"><label class="opt">${`<input type="checkbox" data-f="on" ${m.on?'checked':''}>`} <b>${name}</b></label><span class="pill">${to}</span>${m.days===undefined?'':`<span class="pill s2">${schedText(m)}</span>`}<span class="sp"></span>
+   <div class="bar"><label class="opt">${`<input type="checkbox" data-f="on" ${m.on?'checked':''}>`} <b>${name}</b></label><span class="pill">אל: ${esc(toText(m))}</span>${m.days===undefined?'':`<span class="pill s2">${schedText(m)}</span>`}<span class="sp"></span>
      <button type="button" data-preview="${k}">תצוגה מקדימה</button></div>
    <details><summary style="cursor:pointer;color:var(--brand)">הגדרות ונוסח</summary><div class="form" style="margin-top:8px">${when}
-     ${k==='missing'||k==='reply'||k==='paidSum'?`<div class="w">${check('toEditors','לשלוח גם לשאר בעלי הרשאת העריכה בפרוייקט, ולא רק לאחראי',m.toEditors)}</div>`:''}
+     ${toBox(m)}
      <div class="bar w"><span>עמודות בטבלה:</span>${FIELDNAMES.map(f=>`<label class="opt"><input type="checkbox" data-field value="${f[0]}" ${m.fields.includes(f[0])?'checked':''}> ${f[1]}</label>`).join('')}</div>
      <label class="w">נושא<input data-f="subject" value="${esc(m.subject)}"></label>
      <label class="w">תוכן<textarea data-f="body" rows="8">${esc(m.body)}</textarea></label></div></details></div>`;
 }
 function vMail(){
   const c=D.mail;
-  if(!c||!c.mails.missing.fields)return '<h1>מיילים</h1><div class="card">יש לעדכן את קוד השרת.</div>';
+  if(!c||!c.mails.missing.to)return '<h1>מיילים</h1><div class="card">יש לעדכן את קוד השרת.</div>';
   const keys=digest=>Object.keys(MAILINFO).filter(k=>c.mails[k]&&c.mails[k].digest===digest);
   return `<h1>מיילים</h1><form id="mailf" style="display:flex;flex-direction:column;gap:16px">
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
@@ -1285,7 +1302,8 @@ function readMail(){
   f.querySelectorAll('[data-mail]').forEach(box=>{
     const g=n=>box.querySelector(`[data-f=${n}]`);
     const m=mails[box.dataset.mail]={on:g('on').checked,subject:g('subject').value,body:g('body').value,
-      toEditors:!!(g('toEditors')&&g('toEditors').checked),fields:[...box.querySelectorAll('[data-field]:checked')].map(x=>x.value)};
+      to:{groups:[...box.querySelectorAll('[data-group]:checked')].map(x=>x.value),
+        emails:[...[...box.querySelectorAll('[data-person]:checked')].map(x=>x.value),...g('extra').value.split(/[,;\s]+/).filter(Boolean)]},fields:[...box.querySelectorAll('[data-field]:checked')].map(x=>x.value)};
     if(g('hour'))Object.assign(m,{weekly:!!g('weekly').value,hour:Number(g('hour').value),skipHolidays:g('skipHolidays').checked,
       days:[...box.querySelectorAll('[data-day]:checked')].map(x=>Number(x.value))});
   });
