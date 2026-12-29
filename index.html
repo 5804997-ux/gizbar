@@ -164,6 +164,14 @@ details.ms .pop .colrow{display:flex;align-items:center;gap:4px}
 .colrow .opt{flex:1}
 button.mv{padding:0;min-width:34px;min-height:32px;font-size:12px}
 @media print{.wrap{max-height:none!important}}
+.expl{white-space:pre-line;background:#f4f3fc;border-radius:10px;padding:8px 12px;font-size:14px}
+.pace{display:block;position:relative;height:16px;background:#ebeaf4;border-radius:6px;margin:8px 0}
+.pace i{display:block;height:100%;border-radius:6px;background:#10a36c}
+.pace.l1 i{background:#f59e0b}.pace.l2 i{background:#c2341f}
+.pace b{position:absolute;top:-5px;bottom:-5px;width:3px;margin-right:-1.5px;background:#1f1b3a;border-radius:2px}
+.badge.pw0{background:#dcf5e8;color:#0d6b47}.badge.pw1{background:#fdefcf;color:#8a5300}.badge.pw2{background:#fbe1dc;color:#9c2a18}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:10px 0}
+@media print{.pace{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .hist{white-space:pre-line;font-size:14px;color:var(--mute)}
 th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
 th.sortable:hover{color:var(--brand)}
@@ -492,7 +500,8 @@ function itemDates(r){
 function vHome(){
   const todo=mgr()?['בקשה']:D.me.role===ROLE.BOOK?['אושר','שולם וחסר חשבונית']:['הערת מנהל','שולם וחסר חשבונית'];
   const mine=D.requests.filter(r=>todo.includes(r['סטטוס'])&&canEdit(r['פרוייקט']));
-  const active=D.projects.filter(p=>p['סטטוס']==='פעיל').map(p=>({p,b:budgetText(p)})).sort((a,b)=>b.b.pct-a.b.pct);
+  const active=D.projects.filter(p=>p['סטטוס']==='פעיל').map(p=>({p,b:budgetText(p),x:pace(p)}))
+    .sort((a,b)=>(b.x?b.x.level:b.b.over?2:0)-(a.x?a.x.level:a.b.over?2:0)||!!b.x-!!a.x||b.b.pct-a.b.pct);
   let at=0;const total=D.requests.length||1;
   const parts=STATUSES.map(s=>({s,n:D.requests.filter(r=>r['סטטוס']===s).length})).filter(x=>x.n);
   const ring=parts.map(x=>{const a=at;at+=x.n/total*360;return `${COLOR[x.s]} ${a}deg ${at}deg`}).join(',')||'#ebeaf4 0deg 360deg';
@@ -503,8 +512,8 @@ function vHome(){
    <section class="card"><h2>לטיפולך</h2>${mine.slice(0,8).map(r=>`<button class="item" data-open="${esc(r.ID)}"><span class="sp"><b>${esc(r['תיאור ההוצאה'])}</b><br><small>${esc(project(r['פרוייקט'])['שם פרוייקט'])} · ${esc(r['שם ספק'])}</small><br><small>${itemDates(r)}</small></span><span class="num">${money(r['סכום'])}</span>${pill(r['סטטוס'])}</button>`).join('')||'<div>הכל מטופל.</div>'}
     ${mine.length>8?`<button data-kpi="${todo[0]}">לכל הדרישות</button>`:''}
     ${staff()&&missing.length?`<p><button data-do="remind">שליחת תזכורת בדואר על ${missing.length} חשבוניות חסרות</button></p>`:''}</section>
-   <section class="card"><h2>ניצול תקציב</h2>${active.slice(0,7).map(x=>`<button class="item" data-list="${esc(x.p.ID)}" style="display:block"><span class="bar"><span>${esc(x.p['שם פרוייקט'])}</span><span class="sp"></span><span class="${x.b.over?'over':''}">${x.b.text}</span></span>
-     <span class="meter" style="display:block"><i class="${x.b.over?'over':''}" style="width:${Math.min(100,x.b.pct)}%"></i></span></button>`).join('')||'<div>אין פרוייקטים פעילים</div>'}
+   <section class="card"><h2>ניצול תקציב</h2>${active.slice(0,7).map(x=>`<button class="item" data-list="${esc(x.p.ID)}" style="display:block"><span class="bar"><span>${esc(x.p['שם פרוייקט'])}</span><span class="sp"></span><span class="${x.b.over?'over':''}">${x.b.text}</span>${x.x?paceWord(x.x):''}</span>
+     ${x.x?paceBar(x.x)+`<small>${paceText(x.p,x.x)}</small>`:`<span class="meter" style="display:block"><i class="${x.b.over?'over':''}" style="width:${Math.min(100,x.b.pct)}%"></i></span>`}</button>`).join('')||'<div>אין פרוייקטים פעילים</div>'}
      ${active.length>7?'<button data-go="prj">לכל הפרוייקטים</button>':''}</section>
    <section class="card"><h2>דרישות לפי סטטוס</h2><div class="bar" style="gap:24px"><div class="donut" style="background:conic-gradient(${ring})" aria-hidden="true"><span>${D.requests.length}<br>דרישות</span></div>
      <div>${parts.map(x=>`<div><i class="dot" style="background:${COLOR[x.s]}"></i>${esc(x.s)}: <b>${x.n}</b></div>`).join('')}</div></div></section>
@@ -778,6 +787,42 @@ function form(src){
 /* ---------- פרוייקטים ---------- */
 const ownerEmail=p=>String(p['אחראי']||'').trim().toLowerCase();
 const ownerName=p=>(((D.users||[]).find(u=>u.email===ownerEmail(p))||{}).name)||ownerEmail(p);
+/* ---------- ניצול תקציב ביחס לזמן ---------- */
+const PACE={warn:10,bad:25}; // פער מהתכנון, באחוזים מהתקציב
+const addDay=(s,n)=>new Date(Date.parse(s+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+const monthName=s=>hebDate(s).split(' ').slice(1).join(' ');
+const MONTHS_CACHE={};
+function hebMonths(from,to){
+  const id=from+'|'+to;
+  if(MONTHS_CACHE[id])return MONTHS_CACHE[id];
+  const out=[];
+  if(from&&to&&from<=to){
+    let first=from;while(monthName(addDay(first,-1))===monthName(from))first=addDay(first,-1);
+    for(let d=first;d<=to&&out.length<=36;){
+      out.push({key:d,name:monthName(d)});
+      let n=addDay(d,29);while(monthName(n)===monthName(d))n=addDay(n,1);
+      d=n;
+    }
+  }
+  return MONTHS_CACHE[id]=out;
+}
+const planOf=p=>{try{return JSON.parse(p['תכנון חודשי']||'{}')}catch(e){return {}}};
+/** null כשאין תכנון. סכום של חודש נחשב זמין כבר מתחילתו. */
+function pace(p){
+  const budget=Number(p['תקציב מקורי'])||0, plan=planOf(p);
+  if(p['ללא תקרת תקציב']===true||!budget)return null;
+  const months=hebMonths(p['תאריך התחלה'],p['תאריך סיום']);
+  if(!months.some(m=>plan[m.key]>0))return null;
+  const planned=months.filter(m=>m.key<=today()).reduce((n,m)=>n+(Number(plan[m.key])||0),0);
+  const diff=Math.round((p.used-planned)*100)/100, gap=diff/budget*100;
+  const level=gap>=PACE.bad||p.used>budget?2:gap>=PACE.warn?1:0;
+  return {budget,planned,diff,gap,level,word:['בקצב','לשים לב','חריגה מהקצב'][level],
+    used:Math.min(100,Math.max(0,p.used/budget*100)),mark:Math.min(100,planned/budget*100)};
+}
+const paceBar=x=>`<span class="pace l${x.level}" role="img" aria-label="נוצל ${Math.round(x.used)}%, תוכנן עד היום ${Math.round(x.mark)}%"><i style="width:${x.used}%"></i><b style="right:${x.mark}%" title="כאן היית אמור להיות היום"></b></span>`;
+const paceWord=x=>`<span class="badge pw${x.level}">${x.word}</span>`;
+const paceText=(p,x)=>`נוצלו ${money(p.used)}. עד היום תוכננו ${money(x.planned)}. ${x.diff>0?'זה '+money(x.diff)+' מעל התכנון להיום.':'נשארו '+money(-x.diff)+' מהתכנון עד היום.'}`;
+
 function prjSet(p){return Object.assign({},D.settings.all,D.settings.byProject[p.ID])}
 function prjSetText(p){
   const c=prjSet(p);
@@ -795,16 +840,19 @@ function prjList(){
 function prjCard(p){
   const b=budgetText(p), a=p['תאריך התחלה'], z=p['תאריך סיום'], free=p['ללא תקרת תקציב']===true;
   let time='';
-  if(a&&z&&p['סטטוס']==='פעיל'){
+  const x=p['סטטוס']==='פעיל'?pace(p):null;
+  if(!x&&a&&z&&p['סטטוס']==='פעיל'){
     const t=Math.max(0,Math.min(100,(Date.now()-new Date(a))/(new Date(z)-new Date(a))*100||0));
     time=`<div>עברו ${Math.round(t)}% מתקופת הפרוייקט (${heDate(a)} – ${heDate(z)})</div>${!free&&b.pct>t&&t<100?'<div class="over">קצב הניצול מהיר מקצב הזמן</div>':''}`;
   }
   return `<div class="card prj ${b.over?'bad':''}"><div class="bar"><b>${esc(p['שם פרוייקט'])}</b><span class="sp"></span><span class="pill">${esc(p['סטטוס'])}</span></div>
    <div>${free?'ללא תקרת תקציב':'תקציב '+money(p['תקציב מקורי'])} · נוצל ${money(p.used)}</div>
-   ${free?'':`<div class="meter"><i class="${b.over?'over':''}" style="width:${Math.min(100,b.pct)}%"></i></div>
+   ${p['הסבר']?`<div class="expl">${esc(p['הסבר'])}</div>`:''}
+   ${free?'':`${x?paceBar(x):`<div class="meter"><i class="${b.over?'over':''}" style="width:${Math.min(100,b.pct)}%"></i></div>`}
    <div class="${b.over?'over':''}">${b.over?'חריגה של '+money(-b.left):'יתרה '+money(b.left)} (${b.text})</div>`}
+   ${x?`<div>${paceWord(x)} <small>${paceText(p,x)}</small></div>`:''}
    ${p.blocked?`<div class="warn">חסום לדרישות ולתשלומים: ${esc(p.blocked)}</div>`:''}
-   ${time}${p['הסבר']?`<div>${esc(p['הסבר'])}</div>`:''}
+   ${time}
    ${staff()?`<small style="color:var(--mute)">${prjSetText(p)}${customBadge(p)}</small>`:''}
    <div class="bar"><button data-list="${esc(p.ID)}">הדרישות</button>${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</div></div>`;
 }
@@ -813,11 +861,11 @@ function prjBody(){
   if(!list.length)return '<div class="card">אין פרוייקטים בחתך שנבחר</div>';
   if(pref('prjview','cards')==='cards')return `<div class="grid">${list.map(prjCard).join('')}</div>`;
   const capped=list.filter(p=>p['ללא תקרת תקציב']!==true);
-  return `<div class="card wrap"><table data-sort="prj"><thead><tr><th>פרוייקט</th>${staff()?'<th class="hide-s">אחראי</th>':''}<th>סטטוס</th><th>תקציב</th><th>נוצל</th><th>יתרה</th><th>ניצול</th>${staff()?'<th class="hide-s">תזכורות</th>':''}<th></th></tr></thead><tbody>
+  return `<div class="card wrap"><table data-sort="prj"><thead><tr><th>פרוייקט</th>${staff()?'<th class="hide-s">אחראי</th>':''}<th>סטטוס</th><th>תקציב</th><th>נוצל</th><th>יתרה</th><th>ניצול</th><th>קצב</th>${staff()?'<th class="hide-s">תזכורות</th>':''}<th></th></tr></thead><tbody>
   ${list.map(p=>{const b=budgetText(p),free=p['ללא תקרת תקציב']===true;return `<tr><td><b>${esc(p['שם פרוייקט'])}</b></td>${staff()?`<td class="hide-s">${esc(ownerName(p))}</td>`:''}<td><span class="pill">${esc(p['סטטוס'])}</span></td>
-   <td class="num">${free?'ללא תקרה':money(p['תקציב מקורי'])}</td><td class="num">${money(p.used)}</td><td class="num ${b.over?'over':''}">${free?'':money(b.left)}</td><td class="${b.over?'over':''}">${free?'':b.text}</td>
+   <td class="num">${free?'ללא תקרה':money(p['תקציב מקורי'])}</td><td class="num">${money(p.used)}</td><td class="num ${b.over?'over':''}">${free?'':money(b.left)}</td><td class="${b.over?'over':''}">${free?'':b.text}</td><td>${(x=>x?paceWord(x):'')(pace(p))}</td>
    ${staff()?`<td class="hide-s"><small>${prjSetText(p)}${customBadge(p)}</small></td>`:''}<td style="white-space:nowrap"><button data-list="${esc(p.ID)}">הדרישות</button> ${staff()?`<button data-prj="${esc(p.ID)}">עריכה</button>`:''}</td></tr>`}).join('')}
-  <tr class="sum"><td>סה״כ (${list.length})</td>${staff()?'<td class="hide-s"></td>':''}<td></td><td>${money(capped.reduce((n,p)=>n+(Number(p['תקציב מקורי'])||0),0))}</td><td>${money(list.reduce((n,p)=>n+p.used,0))}</td><td>${money(capped.reduce((n,p)=>n+budgetText(p).left,0))}</td><td></td>${staff()?'<td class="hide-s"></td>':''}<td></td></tr></tbody></table></div>`;
+  <tr class="sum"><td>סה״כ (${list.length})</td>${staff()?'<td class="hide-s"></td>':''}<td></td><td>${money(capped.reduce((n,p)=>n+(Number(p['תקציב מקורי'])||0),0))}</td><td>${money(list.reduce((n,p)=>n+p.used,0))}</td><td>${money(capped.reduce((n,p)=>n+budgetText(p).left,0))}</td><td></td><td></td>${staff()?'<td class="hide-s"></td>':''}<td></td></tr></tbody></table></div>`;
 }
 function vPrj(){
   const mode=pref('prjview','cards');
@@ -832,9 +880,9 @@ function vPrj(){
 }
 function prjCSV(){
   const st=staff();
-  toCSV('פרוייקטים.csv',['פרוייקט',...(st?['אחראי']:[]),'סטטוס','תקציב','נוצל','יתרה','ניצול %','תאריך התחלה','תאריך סיום'],
+  toCSV('פרוייקטים.csv',['פרוייקט',...(st?['אחראי']:[]),'סטטוס','תקציב','נוצל','יתרה','ניצול %','תוכנן עד היום','קצב','תאריך התחלה','תאריך סיום','הסבר על התקציב'],
     prjList().map(p=>{const b=budgetText(p),free=p['ללא תקרת תקציב']===true;return [p['שם פרוייקט'],...(st?[ownerName(p)]:[]),p['סטטוס'],
-      free?'ללא תקרה':Number(p['תקציב מקורי'])||0,p.used,free?'':b.left,free?'':Math.round(b.pct),heDate(p['תאריך התחלה']),heDate(p['תאריך סיום'])]}));
+      free?'ללא תקרה':Number(p['תקציב מקורי'])||0,p.used,free?'':b.left,free?'':Math.round(b.pct),...(x=>x?[x.planned,x.word]:['',''])(pace(p)),heDate(p['תאריך התחלה']),heDate(p['תאריך סיום']),p['הסבר']||'']}));
 }
 function projectForm(p){
   const v=k=>esc(p[k]);
@@ -844,10 +892,11 @@ function projectForm(p){
    <label class="w">אחראי<select name="אחראי">${opts(D.users,u=>u.email,u=>u.name+' ('+u.email+')',String(p['אחראי']||'').trim().toLowerCase(),'ללא אחראי')}</select></label>
    <label>תקציב (₪)<input name="תקציב מקורי" type="number" min="0" value="${v('תקציב מקורי')}"></label>
    <label>סטטוס<select name="סטטוס">${opts(['פעיל','לא פעיל','לצפייה בלבד'],same,same,p['סטטוס']||'פעיל')}</select></label>
+   <label class="w">הסבר על התקציב<textarea name="הסבר" rows="3" placeholder="טקסט חופשי, מוצג בכרטיס הפרוייקט">${v('הסבר')}</textarea></label>
    <label>תאריך התחלה<input name="תאריך התחלה" type="date" value="${v('תאריך התחלה')}"></label>
    <label>תאריך סיום<input name="תאריך סיום" type="date" value="${v('תאריך סיום')}"></label>
+   <fieldset class="w" id="plan" style="border:1px solid var(--line);border-radius:12px;padding:12px"></fieldset>
    <label class="w">חשבון ברירת מחדל<select name="שיוך ברירת מחדל">${opts(D.accounts,a=>a.ID,a=>a['חשבון'],p['שיוך ברירת מחדל'],'ללא')}</select></label>
-   <label class="w">הסבר<input name="הסבר" value="${v('הסבר')}"></label>
    <label class="w" style="flex-direction:row;gap:8px"><input type="checkbox" name="ללא תקרת תקציב" style="width:19px" ${p['ללא תקרת תקציב']===true?'checked':''}> ללא תקרת תקציב</label>
    ${mgr()?(()=>{const o=D.settings.byProject[p.ID]||{},all=D.settings.all;return `<fieldset class="w" style="border:1px solid var(--line);border-radius:12px;padding:12px"><legend>תזכורות וחסימה לפרוייקט זה</legend>
      <div class="form">${SETS.map(k=>`<label>${k[1]}<input type="number" min="1" data-k="${k[0]}" value="${o[k[0]]===undefined?'':o[k[0]]}" placeholder="ברירת מחדל: ${all[k[0]]}"></label>`).join('')}
@@ -859,8 +908,39 @@ function projectForm(p){
    <button class="p w">שמירה</button></form>`);
   const snap=()=>JSON.stringify([...$('#pf').elements].filter(x=>x.name).map(x=>x.type==='checkbox'?x.checked:x.value));
   const atOpen=snap();
+  // תכנון לפי חודשים. השדות בלי name, ונשמרים בנפרד
+  const form=$('#pf'), saved=planOf(p), draft={...saved};
+  const months=()=>hebMonths(form.elements['תאריך התחלה'].value,form.elements['תאריך סיום'].value);
+  const planSum=()=>{
+    const budget=Number(form.elements['תקציב מקורי'].value)||0, sum=months().reduce((n,m)=>n+(Number(draft[m.key])||0),0), left=Math.round((budget-sum)*100)/100;
+    const box=$('#plansum');if(!box)return;
+    box.className=left<0?'warn':'';
+    box.textContent='חולקו '+money(sum)+' מתוך '+money(budget)+(left>0?' · נשאר לחלק '+money(left):left<0?' · חולק '+money(-left)+' מעל התקציב':'');
+  };
+  const drawPlan=()=>{
+    const list=months();
+    $('#plan').innerHTML='<legend>תכנון התקציב לפי חודשים (לא חובה)</legend>'+(!list.length?'<small>יש להזין תאריך התחלה ותאריך סיום.</small>':
+      list.length>36?'<small>אפשר לתכנן עד 36 חודשים.</small>':
+      `<div class="bar"><button type="button" id="even">חלוקה שווה</button><button type="button" id="noplan">ניקוי</button></div>
+       <div class="months">${list.map(m=>`<label>${esc(m.name)}<input type="number" min="0" step="any" data-month="${m.key}" value="${draft[m.key]===undefined?'':draft[m.key]}"></label>`).join('')}</div><div id="plansum"></div>`);
+    if($('#even'))$('#even').onclick=()=>{
+      const budget=Number(form.elements['תקציב מקורי'].value)||0;
+      if(!budget)return toast('יש להזין תחילה תקציב');
+      const part=Math.floor(budget/list.length);
+      list.forEach((m,i)=>draft[m.key]=i===list.length-1?Math.round((budget-part*i)*100)/100:part);drawPlan()};
+    if($('#noplan'))$('#noplan').onclick=()=>{list.forEach(m=>delete draft[m.key]);drawPlan()};
+    planSum();
+  };
+  form.addEventListener('input',e=>{const k=e.target.dataset.month;
+    if(k){if(e.target.value==='')delete draft[k];else draft[k]=Number(e.target.value);planSum()}
+    else if(e.target.name==='תקציב מקורי')planSum()});
+  form.addEventListener('change',e=>{if(e.target.type==='date')drawPlan()});
+  drawPlan();
   $('#pf').onsubmit=async e=>{e.preventDefault();const out={ID:p.ID};
     [...e.target.elements].forEach(x=>{if(x.name)out[x.name]=x.type==='checkbox'?x.checked:x.value});
+    const clean=o=>Object.fromEntries(months().filter(m=>o[m.key]!==undefined).map(m=>[m.key,Number(o[m.key])]));
+    const planChanged=months().length>0&&JSON.stringify(clean(draft))!==JSON.stringify(clean(saved));
+    if(planChanged)out.plan=clean(draft);
     const set={};
     e.target.querySelectorAll('[data-k]').forEach(i=>{if(i.value!=='')set[i.dataset.k]=i.dataset.k==='blocking'?i.value==='כן':Number(i.value)});
     const same_=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
@@ -870,7 +950,7 @@ function projectForm(p){
     const was={};D.users.filter(u=>u.role===ROLE.DEPT).forEach(u=>{const a=p.ID?accessOf(u.email,p.ID):'';if(a)was[u.email]=a});
     const sorted=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
     const permsChanged=sorted(access)!==sorted(was);
-    if(p.ID&&!changed&&snap()===atOpen){
+    if(p.ID&&!changed&&!planChanged&&snap()===atOpen){
       if(permsChanged)bg('projectPerms',{ID:p.ID,access},()=>localPerms(x=>x['פרוייקט']===p.ID,Object.entries(access).map(([m,a])=>permRow(p.ID,m,a))),'ההרשאות נשמרו');
       $('#drawer').innerHTML='';return;
     }
